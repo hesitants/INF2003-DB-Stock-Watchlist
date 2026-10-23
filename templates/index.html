@@ -104,9 +104,17 @@
                     <h1 class="text-2xl font-bold tracking-tight">Your Personal Watchlist</h1>
                     <p class="text-slate-400 text-sm mt-1">Quickly monitor your favorite S&P 500 assets in one dashboard.</p>
                 </div>
-                <div class="flex items-center space-x-2 bg-slate-900 px-4 py-2 rounded-xl border border-slate-700">
-                    <span class="text-xs text-slate-400">Total Tracked:</span>
-                    <span id="watchlist-count" class="font-bold text-indigo-400">0</span>
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+                    <div class="relative flex-1 sm:w-64">
+                        <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 text-xs">
+                            <i class="fa-solid fa-search"></i>
+                        </span>
+                        <input type="text" id="watchlist-search-input" oninput="renderWatchlist()" placeholder="Search watchlist..." class="w-full pl-9 pr-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs focus:outline-none focus:border-indigo-500 text-slate-200 placeholder-slate-500">
+                    </div>
+                    <div class="flex items-center justify-center space-x-2 bg-slate-900 px-4 py-2 rounded-xl border border-slate-700 whitespace-nowrap">
+                        <span class="text-xs text-slate-400">Total Tracked:</span>
+                        <span id="watchlist-count" class="font-bold text-indigo-400">0</span>
+                    </div>
                 </div>
             </div>
 
@@ -276,11 +284,28 @@
 
     <!-- Modal: Historical Stock Chart -->
     <div id="chart-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
-        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 space-y-6 shadow-2xl">
-            <div class="flex justify-between items-center border-b border-slate-700 pb-4">
-                <h3 id="chart-modal-title" class="font-bold text-lg text-indigo-400">Stock Price History</h3>
-                <button onclick="closeChartModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 space-y-6 shadow-2xl relative">
+            
+            <!-- Loading Spinner Overlay -->
+            <div id="chart-loading" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/90 z-20 rounded-2xl hidden">
+                <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-500 mb-3"></div>
+                <p class="text-slate-300 text-sm font-medium">Loading historical price data...</p>
             </div>
+
+            <!-- Modal Header with Date Range Filters -->
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-700 pb-4">
+                <h3 id="chart-modal-title" class="font-bold text-lg text-indigo-400">Stock Price History</h3>
+                <div class="flex items-center justify-between w-full sm:w-auto gap-3">
+                    <div class="flex space-x-1 bg-slate-900 p-1 rounded-xl border border-slate-700">
+                        <button onclick="filterChartData('1M')" id="btn-1M" class="px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">1M</button>
+                        <button onclick="filterChartData('6M')" id="btn-6M" class="px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">6M</button>
+                        <button onclick="filterChartData('1Y')" id="btn-1Y" class="px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all">1Y</button>
+                        <button onclick="filterChartData('ALL')" id="btn-ALL" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-600 text-white transition-all">ALL</button>
+                    </div>
+                    <button onclick="closeChartModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+                </div>
+            </div>
+
             <!-- Explicit height wrapper to prevent 0px rendering bugs -->
             <div class="relative h-80 w-full">
                 <canvas id="stockChart" class="w-full h-full"></canvas>
@@ -292,6 +317,8 @@
     <script>
         let mockStocks = []; 
         let myStockChart = null;
+        let currentStockData = [];
+        let currentTicker = '';
 
         let state = {
             watchlist: [], 
@@ -337,9 +364,11 @@
                     const res = await fetch(`http://127.0.0.1:5000/api/stock/${stock.ticker}`);
                     if (res.ok) {
                         const json = await res.json();
-                        if (json.prices && json.prices.length > 0) {
-                            const latest = json.prices[json.prices.length - 1];
-                            stock.price = latest.close || latest.adj_close || 150.00;
+                        const priceArray = json.prices && json.prices[0] && json.prices[0].prices ? json.prices[0].prices : (json.prices || []);
+                        const validPrices = priceArray.filter(p => (p.close || p.Close || p.adj_close || p.Adj_Close) != null);
+                        if (validPrices.length > 0) {
+                            const latest = validPrices[validPrices.length - 1];
+                            stock.price = latest.close || latest.Close || latest.adj_close || latest.Adj_Close || 150.00;
                         }
                     }
                 } catch (e) {
@@ -446,14 +475,24 @@
             container.innerHTML = '';
             document.getElementById('watchlist-count').textContent = state.watchlist.length;
 
+            const searchQuery = document.getElementById('watchlist-search-input') ? document.getElementById('watchlist-search-input').value.toLowerCase() : '';
+
+            const watchlistStocks = state.watchlist.map(id => mockStocks.find(s => s.id === id)).filter(Boolean);
+            const filteredWatchlist = watchlistStocks.filter(stock => 
+                stock.ticker.toLowerCase().includes(searchQuery) || stock.name.toLowerCase().includes(searchQuery)
+            );
+
             if(state.watchlist.length === 0) {
                 container.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500">Your watchlist is currently empty. Explore stocks to add items.</div>`;
                 return;
             }
 
-            state.watchlist.forEach(id => {
-                const stock = mockStocks.find(s => s.id === id);
-                if(!stock) return;
+            if(filteredWatchlist.length === 0) {
+                container.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500">No watchlist stocks match your search query.</div>`;
+                return;
+            }
+
+            filteredWatchlist.forEach(stock => {
                 const card = document.createElement('div');
                 card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 flex flex-col justify-between shadow-lg";
                 card.innerHTML = `
@@ -518,6 +557,9 @@
             const modal = document.getElementById('chart-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+            
+            // Show loading spinner overlay
+            document.getElementById('chart-loading').classList.remove('hidden');
             document.getElementById('chart-modal-title').textContent = `${ticker} - Loading Chart...`;
 
             try {
@@ -529,17 +571,18 @@
                 // Filter out records where close/adj_close are null or undefined
                 const validPrices = priceArray.filter(p => (p.close || p.Close || p.adj_close || p.Adj_Close) != null);
 
+                // Hide loading spinner overlay
+                document.getElementById('chart-loading').classList.add('hidden');
+
                 if (response.ok && validPrices.length > 0) {
                     document.getElementById('chart-modal-title').textContent = `${ticker} - Historical Price Trend`;
                     
-                    const labels = validPrices.map(p => p.date || p.Date);
-                    const prices = validPrices.map(p => p.close || p.Close || p.adj_close || p.Adj_Close);
+                    currentStockData = validPrices;
+                    currentTicker = ticker;
                     
-                    setTimeout(() => {
-                        renderChart(labels, prices, ticker);
-                    }, 50);
+                    // Default render ALL
+                    filterChartData('ALL');
                 } else {
-                    // If empty or all prices are null, destroy any existing chart and show message
                     if (myStockChart) {
                         myStockChart.destroy();
                         myStockChart = null;
@@ -548,6 +591,7 @@
                     showToast('No historical price data found for this ticker', 'warning');
                 }
             } catch (error) {
+                document.getElementById('chart-loading').classList.add('hidden');
                 console.error('Error fetching stock chart data:', error);
                 showToast('Failed to load chart data from MongoDB', 'warning');
             }
@@ -559,54 +603,89 @@
             modal.classList.add('hidden');
             if (myStockChart) {
                 myStockChart.destroy();
+                myStockChart = null;
             }
+        }
+
+        function filterChartData(range) {
+            if (!currentStockData.length) return;
+
+            // Highlight active range button
+            ['1M', '6M', '1Y', 'ALL'].forEach(r => {
+                const btn = document.getElementById(`btn-${r}`);
+                if (btn) {
+                    if (r === range) {
+                        btn.className = "px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-600 text-white transition-all";
+                    } else {
+                        btn.className = "px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-400 hover:text-white transition-all";
+                    }
+                }
+            });
+
+            let filtered = [...currentStockData];
+            if (range !== 'ALL' && filtered.length > 0) {
+                const latestDateStr = filtered[filtered.length - 1].date || filtered[filtered.length - 1].Date;
+                const latestDate = new Date(latestDateStr);
+
+                if (range === '1M') {
+                    latestDate.setMonth(latestDate.getMonth() - 1);
+                } else if (range === '6M') {
+                    latestDate.setMonth(latestDate.getMonth() - 6);
+                } else if (range === '1Y') {
+                    latestDate.setFullYear(latestDate.getFullYear() - 1);
+                }
+
+                filtered = filtered.filter(p => new Date(p.date || p.Date) >= latestDate);
+            }
+
+            const labels = filtered.map(p => p.date || p.Date);
+            const prices = filtered.map(p => p.close || p.Close || p.adj_close || p.Adj_Close);
+            renderChart(labels, prices, currentTicker);
         }
 
         function renderChart(labels, prices, ticker) {
-        const canvasElement = document.getElementById('stockChart');
-        
-        // If a chart instance already exists, destroy it properly
-        if (myStockChart) {
-            myStockChart.destroy();
-            myStockChart = null;
-        }
-
-        // Ensure context is fresh
-        const ctx = canvasElement.getContext('2d');
-
-        myStockChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: `${ticker} Close Price ($)`,
-                    data: prices,
-                    borderColor: '#6366f1',
-                    backgroundColor: 'rgba(99, 102, 241, 0.1)',
-                    borderWidth: 2,
-                    fill: true,
-                    tension: 0.1
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    x: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                        ticks: { color: '#94a3b8', maxTicksLimit: 10 }
-                    },
-                    y: {
-                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
-                        ticks: { color: '#94a3b8' }
-                    }
-                },
-                plugins: {
-                    legend: { labels: { color: '#f8fafc' } }
-                }
+            const canvasElement = document.getElementById('stockChart');
+            
+            if (myStockChart) {
+                myStockChart.destroy();
+                myStockChart = null;
             }
-        });
-    }
+
+            const ctx = canvasElement.getContext('2d');
+
+            myStockChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: `${ticker} Close Price ($)`,
+                        data: prices,
+                        borderColor: '#6366f1',
+                        backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: { color: '#94a3b8', maxTicksLimit: 10 }
+                        },
+                        y: {
+                            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                            ticks: { color: '#94a3b8' }
+                        }
+                    },
+                    plugins: {
+                        legend: { labels: { color: '#f8fafc' } }
+                    }
+                }
+            });
+        }
 
         function handleNewTransaction(e) {
             e.preventDefault();
