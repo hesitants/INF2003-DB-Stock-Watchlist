@@ -10,6 +10,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -272,9 +274,24 @@
         </div>
     </div>
 
-    <!-- JavaScript Application State & Logic (Connected to PostgreSQL & MongoDB via Flask) -->
+    <!-- Modal: Historical Stock Chart -->
+    <div id="chart-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 space-y-6 shadow-2xl">
+            <div class="flex justify-between items-center border-b border-slate-700 pb-4">
+                <h3 id="chart-modal-title" class="font-bold text-lg text-indigo-400">Stock Price History</h3>
+                <button onclick="closeChartModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <!-- Explicit height wrapper to prevent 0px rendering bugs -->
+            <div class="relative h-80 w-full">
+                <canvas id="stockChart" class="w-full h-full"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Application State & Logic -->
     <script>
         let mockStocks = []; 
+        let myStockChart = null;
 
         let state = {
             watchlist: [], 
@@ -385,6 +402,9 @@
                         <button onclick="toggleWatchlist(${stock.id})" class="flex-1 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center ${isSaved ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}">
                             <i class="fa-solid fa-star mr-1.5"></i>${isSaved ? 'Watchlisted' : 'Add to Watchlist'}
                         </button>
+                        <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all" title="View Chart">
+                            <i class="fa-solid fa-chart-line"></i>
+                        </button>
                         <button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all">
                             <i class="fa-solid fa-plus"></i> Trade
                         </button>
@@ -452,6 +472,9 @@
                         <button onclick="toggleWatchlist(${stock.id})" class="flex-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 py-2 rounded-xl text-xs font-semibold transition-all">
                             <i class="fa-solid fa-trash-can mr-1.5"></i>Remove
                         </button>
+                        <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all">
+                            <i class="fa-solid fa-chart-line"></i>
+                        </button>
                         <button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all">
                             Trade
                         </button>
@@ -490,6 +513,100 @@
             document.getElementById('trade-price').value = price;
             openTradeModal();
         }
+
+        async function openChartModal(ticker) {
+            const modal = document.getElementById('chart-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('chart-modal-title').textContent = `${ticker} - Loading Chart...`;
+
+            try {
+                const response = await fetch(`http://127.0.0.1:5000/api/stock/${ticker}`);
+                const data = await response.json();
+                
+                const priceArray = data.prices && data.prices[0] && data.prices[0].prices ? data.prices[0].prices : (data.prices || []);
+
+                // Filter out records where close/adj_close are null or undefined
+                const validPrices = priceArray.filter(p => (p.close || p.Close || p.adj_close || p.Adj_Close) != null);
+
+                if (response.ok && validPrices.length > 0) {
+                    document.getElementById('chart-modal-title').textContent = `${ticker} - Historical Price Trend`;
+                    
+                    const labels = validPrices.map(p => p.date || p.Date);
+                    const prices = validPrices.map(p => p.close || p.Close || p.adj_close || p.Adj_Close);
+                    
+                    setTimeout(() => {
+                        renderChart(labels, prices, ticker);
+                    }, 50);
+                } else {
+                    // If empty or all prices are null, destroy any existing chart and show message
+                    if (myStockChart) {
+                        myStockChart.destroy();
+                        myStockChart = null;
+                    }
+                    document.getElementById('chart-modal-title').textContent = `${ticker} - No Historical Data Found`;
+                    showToast('No historical price data found for this ticker', 'warning');
+                }
+            } catch (error) {
+                console.error('Error fetching stock chart data:', error);
+                showToast('Failed to load chart data from MongoDB', 'warning');
+            }
+        }
+
+        function closeChartModal() {
+            const modal = document.getElementById('chart-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+            if (myStockChart) {
+                myStockChart.destroy();
+            }
+        }
+
+        function renderChart(labels, prices, ticker) {
+        const canvasElement = document.getElementById('stockChart');
+        
+        // If a chart instance already exists, destroy it properly
+        if (myStockChart) {
+            myStockChart.destroy();
+            myStockChart = null;
+        }
+
+        // Ensure context is fresh
+        const ctx = canvasElement.getContext('2d');
+
+        myStockChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: `${ticker} Close Price ($)`,
+                    data: prices,
+                    borderColor: '#6366f1',
+                    backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.1
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        ticks: { color: '#94a3b8', maxTicksLimit: 10 }
+                    },
+                    y: {
+                        grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                        ticks: { color: '#94a3b8' }
+                    }
+                },
+                plugins: {
+                    legend: { labels: { color: '#f8fafc' } }
+                }
+            }
+        });
+    }
 
         function handleNewTransaction(e) {
             e.preventDefault();

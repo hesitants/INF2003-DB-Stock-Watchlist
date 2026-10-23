@@ -53,17 +53,22 @@ def get_companies():
 def get_stock_prices(ticker):
   try:
     collection = get_mongo_collection()
-    stock_doc = collection.find_one(
-        {"ticker": ticker.upper()}, {"_id": 0, "ticker": 1, "prices": 1}
-    )
+    clean_ticker = ticker.strip().upper()
 
-    if not stock_doc:
+    # Query all price records matching this ticker, sorted by date
+    cursor = collection.find(
+        {"$or": [{"ticker": clean_ticker}, {"Symbol": clean_ticker}]},
+        {"_id": 0},
+    ).sort("date", 1)
+    price_docs = list(cursor)
+
+    if not price_docs:
       return jsonify({"error": "Stock ticker not found"}), 404
 
-    return jsonify(stock_doc)
+    # RETURN A FLAT ARRAY DIRECTLY under the "prices" key
+    return jsonify({"ticker": clean_ticker, "prices": price_docs})
   except Exception as e:
     return jsonify({"error": str(e)}), 500
-
 
 if __name__ == "__main__":
   app.run(debug=True, port=5000)
