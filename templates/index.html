@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>US Stock Watchlist & Portfolio</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="h-full bg-slate-900 text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-slate-800/80 backdrop-blur border-b border-slate-700 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 p-2 rounded-xl text-white shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-chart-line text-lg"></i>
+                </div>
+                <span class="font-bold text-lg tracking-tight bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">US Stock Watchlist</span>
+            </div>
+            <!-- Navigation Tabs -->
+            <nav class="hidden md:flex space-x-1">
+                <button onclick="switchTab('search')" id="nav-search" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-indigo-400 bg-indigo-500/10"><i class="fa-solid fa-magnifying-glass mr-2"></i>Stock Search</button>
+                <button onclick="switchTab('watchlist')" id="nav-watchlist" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-star mr-2"></i>Watchlist <span id="watchlist-badge" class="ml-1 px-1.5 py-0.5 text-xs bg-indigo-600 text-white rounded-full">0</span></button>
+                <button onclick="switchTab('portfolio')" id="nav-portfolio" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-wallet mr-2"></i>Portfolio & Trades</button>
+            </nav>
+            <!-- User Status / Auth Button -->
+            <div class="flex items-center space-x-3">
+                <span id="user-display" class="text-xs text-slate-400 hidden sm:inline">Guest Mode</span>
+                <button onclick="switchTab('auth')" id="nav-auth" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-sm font-medium shadow-md shadow-indigo-600/20 transition-all flex items-center">
+                    <i class="fa-solid fa-user mr-2"></i><span id="auth-btn-text">Sign In</span>
+                </button>
+            </div>
+        </div>
+        <!-- Mobile Navigation bar -->
+        <div class="md:hidden flex justify-around bg-slate-800 border-t border-slate-700 py-2">
+            <button onclick="switchTab('search')" id="m-nav-search" class="m-nav-btn text-indigo-400 text-xs flex flex-col items-center"><i class="fa-solid fa-magnifying-glass text-base mb-1"></i>Search</button>
+            <button onclick="switchTab('watchlist')" id="m-nav-watchlist" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-star text-base mb-1"></i>Watchlist</button>
+            <button onclick="switchTab('portfolio')" id="m-nav-portfolio" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-wallet text-base mb-1"></i>Portfolio</button>
+            <button onclick="switchTab('auth')" id="m-nav-auth" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-user text-base mb-1"></i>Account</button>
+        </div>
+    </header>
+
+    <!-- Main App Container -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 overflow-y-auto">
+
+        <!-- Notification Banner -->
+        <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 bg-slate-800 border border-slate-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center space-x-3">
+            <div id="toast-icon" class="text-emerald-400 text-lg"><i class="fa-solid fa-circle-check"></i></div>
+            <div id="toast-msg" class="text-sm font-medium">Action completed successfully.</div>
+        </div>
+
+        <!-- TAB 1: STOCK SEARCH -->
+        <section id="tab-search" class="tab-content space-y-6">
+            <div class="bg-gradient-to-r from-indigo-900/50 via-slate-800 to-slate-800 p-6 sm:p-8 rounded-2xl border border-indigo-500/20 shadow-xl">
+                <h1 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">Explore S&P 500 Stocks</h1>
+                <p class="text-slate-400 text-sm sm:text-base mb-6">Search through S&P 500 database securities loaded from PostgreSQL, inspect quotes, and manage your watchlist.</p>
+                <!-- Search Controls -->
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <span class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+                            <i class="fa-solid fa-search"></i>
+                        </span>
+                        <input type="text" id="stock-search-input" oninput="filterStocks()" placeholder="Search by ticker (e.g., AAPL), company name, or sector..." class="w-full pl-11 pr-4 py-3 bg-slate-900/80 border border-slate-700 rounded-xl focus:outline-none focus:border-indigo-500 text-slate-100 placeholder-slate-500 text-sm transition-all">
+                    </div>
+                    <select id="sector-filter" onchange="filterStocks()" class="bg-slate-900/80 border border-slate-700 rounded-xl px-4 py-3 text-sm text-slate-300 focus:outline-none focus:border-indigo-500">
+                        <option value="ALL">All Sectors</option>
+                        <option value="Technology">Technology</option>
+                        <option value="Healthcare">Healthcare</option>
+                        <option value="Financials">Financials</option>
+                        <option value="Consumer Discretionary">Consumer Discretionary</option>
+                        <option value="Communication Services">Communication Services</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Stocks Grid -->
+            <div id="stocks-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Dynamically populated via JS -->
+            </div>
+        </section>
+
+        <!-- TAB 2: WATCHLIST MANAGEMENT -->
+        <section id="tab-watchlist" class="tab-content hidden space-y-6">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-800 p-6 rounded-2xl border border-slate-700">
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight">Your Personal Watchlist</h1>
+                    <p class="text-slate-400 text-sm mt-1">Quickly monitor your favorite S&P 500 assets in one dashboard.</p>
+                </div>
+                <div class="flex items-center space-x-2 bg-slate-900 px-4 py-2 rounded-xl border border-slate-700">
+                    <span class="text-xs text-slate-400">Total Tracked:</span>
+                    <span id="watchlist-count" class="font-bold text-indigo-400">0</span>
+                </div>
+            </div>
+
+            <div id="watchlist-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Dynamically populated via JS -->
+            </div>
+        </section>
+
+        <!-- TAB 3: PORTFOLIO & TRANSACTIONS -->
+        <section id="tab-portfolio" class="tab-content hidden space-y-6">
+            <!-- Portfolio Summary Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-lg">
+                    <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Portfolio Value</p>
+                    <h3 id="port-total-value" class="text-3xl font-extrabold text-white mt-2">$0.00</h3>
+                    <p class="text-xs text-indigo-400 mt-1"><i class="fa-solid fa-arrow-trend-up mr-1"></i>Live Holdings Valuation</p>
+                </div>
+                <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-lg">
+                    <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Profit / Loss ($)</p>
+                    <h3 id="port-total-pl" class="text-3xl font-extrabold text-emerald-400 mt-2">+$0.00</h3>
+                    <p class="text-xs text-slate-400 mt-1">Based on current market price</p>
+                </div>
+                <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-lg flex flex-col justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Quick Trade Action</p>
+                        <p class="text-xs text-slate-400 mt-1">Record a buy or sell transaction instantly.</p>
+                    </div>
+                    <button onclick="openTradeModal()" class="mt-3 w-full bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 rounded-xl font-medium text-sm transition-all shadow-md shadow-indigo-600/30 flex items-center justify-center">
+                        <i class="fa-solid fa-plus-circle mr-2"></i>New Transaction
+                    </button>
+                </div>
+            </div>
+
+            <!-- Holdings & Transactions Table -->
+            <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden shadow-xl">
+                <div class="px-6 py-4 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+                    <h3 class="font-bold text-lg"><i class="fa-solid fa-table-list mr-2 text-indigo-400"></i>Active Holdings & Summary</h3>
+                    <span class="text-xs text-slate-400">PostgreSQL + MongoDB Hybrid Engine</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400 text-xs font-semibold uppercase bg-slate-900/50">
+                                <th class="p-4">Ticker</th>
+                                <th class="p-4">Company Name</th>
+                                <th class="p-4">Net Shares</th>
+                                <th class="p-4">Avg Cost</th>
+                                <th class="p-4">Current Price</th>
+                                <th class="p-4">Total Value</th>
+                                <th class="p-4">Unrealized P/L</th>
+                            </tr>
+                        </thead>
+                        <tbody id="holdings-table-body" class="divide-y divide-slate-700 text-sm">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Transaction History Log -->
+            <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden shadow-xl">
+                <div class="px-6 py-4 border-b border-slate-700 bg-slate-800/50">
+                    <h3 class="font-bold text-lg"><i class="fa-solid fa-clock-rotate-left mr-2 text-indigo-400"></i>Transaction History Log</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400 text-xs font-semibold uppercase bg-slate-900/50">
+                                <th class="p-4">Date</th>
+                                <th class="p-4">Action</th>
+                                <th class="p-4">Ticker</th>
+                                <th class="p-4">Shares</th>
+                                <th class="p-4">Execution Price</th>
+                                <th class="p-4">Total Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody id="transactions-table-body" class="divide-y divide-slate-700 text-sm">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: AUTHENTICATION / LOGIN & REGISTER -->
+        <section id="tab-auth" class="tab-content hidden max-w-md mx-auto py-8">
+            <div class="bg-slate-800 p-8 rounded-2xl border border-slate-700 shadow-2xl space-y-6">
+                <div class="text-center">
+                    <div class="inline-flex bg-indigo-600/20 text-indigo-400 p-3 rounded-2xl mb-3 text-2xl">
+                        <i class="fa-solid fa-lock"></i>
+                    </div>
+                    <h1 id="auth-title" class="text-2xl font-bold">Welcome Back</h1>
+                    <p class="text-slate-400 text-sm mt-1">Sign in to sync your watchlists and trades</p>
+                </div>
+
+                <div class="flex bg-slate-900 p-1 rounded-xl border border-slate-700">
+                    <button onclick="setAuthMode('login')" id="mode-login-btn" class="flex-1 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white transition-all">Sign In</button>
+                    <button onclick="setAuthMode('register')" id="mode-register-btn" class="flex-1 py-2 text-xs font-semibold rounded-lg text-slate-400 transition-all">Register</button>
+                </div>
+
+                <form id="auth-form" onsubmit="handleAuth(event)" class="space-y-4">
+                    <div id="register-fields" class="space-y-4 hidden">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1">Username</label>
+                            <input type="text" id="reg-username" placeholder="e.g., alex_trader" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
+                        <input type="email" id="auth-email" required placeholder="user@example.com" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1">Password</label>
+                        <input type="password" id="auth-password" required placeholder="••••••••" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+                    </div>
+                    <button type="submit" id="auth-submit-btn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-indigo-600/30 text-sm">Sign In to Account</button>
+                </form>
+
+                <div id="auth-status" class="text-center text-xs text-slate-400"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modal: New Transaction -->
+    <div id="trade-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-6 shadow-2xl">
+            <div class="flex justify-between items-center border-b border-slate-700 pb-4">
+                <h3 class="font-bold text-lg"><i class="fa-solid fa-right-left mr-2 text-indigo-400"></i>Record Stock Trade</h3>
+                <button onclick="closeTradeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="handleNewTransaction(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Select Security</label>
+                    <select id="trade-ticker" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
+                        <!-- Populated via JS -->
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1">Action Type</label>
+                        <select id="trade-action" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-emerald-400 font-semibold">
+                            <option value="BUY">BUY</option>
+                            <option value="SELL">SELL</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1">Number of Shares</label>
+                        <input type="number" id="trade-shares" min="1" required value="10" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Execution Price ($)</label>
+                    <input type="number" step="0.01" id="trade-price" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Transaction Date</label>
+                    <input type="date" id="trade-date" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
+                </div>
+                <div class="flex space-x-3 pt-2">
+                    <button type="button" onclick="closeTradeModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 py-2.5 rounded-xl text-sm font-medium transition-all">Cancel</button>
+                    <button type="submit" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg shadow-indigo-600/30">Submit Trade</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- JavaScript Application State & Logic (Connected to PostgreSQL & MongoDB via Flask) -->
+    <script>
+        let mockStocks = []; 
+
+        let state = {
+            watchlist: [], 
+            transactions: [
+                { date: "2026-10-01", action: "BUY", ticker: "AAPL", shares: 15, price: 175.00 },
+                { date: "2026-10-10", action: "BUY", ticker: "MSFT", shares: 10, price: 400.00 }
+            ],
+            currentUser: null,
+            authMode: 'login'
+        };
+
+        window.onload = async function() {
+            try {
+                const response = await fetch('http://127.0.0.1:5000/api/companies');
+                const data = await response.json();
+                
+                mockStocks = data.map((c, index) => ({
+                    id: index + 1,
+                    ticker: c.ticker,
+                    name: c.security_name,
+                    sector: c.sector || "General",
+                    exchange: c.listing_exchange || "US",
+                    price: 150.00,
+                    change: "Live DB"
+                }));
+
+                renderStocks(mockStocks);
+                renderWatchlist();
+                renderPortfolio();
+                populateTradeDropdown();
+                document.getElementById('trade-date').valueAsDate = new Date();
+
+                fetchAllLatestPrices();
+            } catch (error) {
+                console.error('Error loading companies from PostgreSQL:', error);
+                showToast('Failed to load companies from backend', 'warning');
+            }
+        };
+
+        async function fetchAllLatestPrices() {
+            for (let stock of mockStocks) {
+                try {
+                    const res = await fetch(`http://127.0.0.1:5000/api/stock/${stock.ticker}`);
+                    if (res.ok) {
+                        const json = await res.json();
+                        if (json.prices && json.prices.length > 0) {
+                            const latest = json.prices[json.prices.length - 1];
+                            stock.price = latest.close || latest.adj_close || 150.00;
+                        }
+                    }
+                } catch (e) {
+                    // Fallback silently if individual fetch fails
+                }
+            }
+            renderStocks(mockStocks);
+            renderPortfolio();
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-indigo-400', 'bg-indigo-500/10');
+                btn.classList.add('text-slate-400');
+            });
+            const activeNav = document.getElementById(`nav-${tabId}`);
+            if(activeNav) {
+                activeNav.classList.remove('text-slate-400');
+                activeNav.classList.add('text-indigo-400', 'bg-indigo-500/10');
+            }
+
+            document.querySelectorAll('.m-nav-btn').forEach(btn => btn.classList.replace('text-indigo-400', 'text-slate-400'));
+            const activeMNav = document.getElementById(`m-nav-${tabId}`);
+            if(activeMNav) activeMNav.classList.replace('text-slate-400', 'text-indigo-400');
+        }
+
+        function renderStocks(stocksToRender) {
+            const grid = document.getElementById('stocks-grid');
+            grid.innerHTML = '';
+            if(stocksToRender.length === 0) {
+                grid.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500">No securities found matching your query.</div>`;
+                return;
+            }
+
+            stocksToRender.forEach(stock => {
+                const isSaved = state.watchlist.includes(stock.id);
+                const card = document.createElement('div');
+                card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 hover:border-indigo-500/50 transition-all flex flex-col justify-between shadow-lg";
+                card.innerHTML = `
+                    <div>
+                        <div class="flex justify-between items-start mb-2">
+                            <div>
+                                <span class="text-xs font-bold text-indigo-400 bg-indigo-500/10 px-2 py-1 rounded-lg">${stock.exchange}</span>
+                                <h3 class="text-xl font-extrabold mt-2 tracking-tight">${stock.ticker}</h3>
+                                <p class="text-xs text-slate-400 truncate max-w-[200px]">${stock.name}</p>
+                            </div>
+                            <div class="text-right">
+                                <span class="text-lg font-bold text-white">$${stock.price.toFixed(2)}</span>
+                                <p class="text-xs font-semibold text-emerald-400">Live DB</p>
+                            </div>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-400">
+                            <span>Sector: <strong class="text-slate-300">${stock.sector}</strong></span>
+                        </div>
+                    </div>
+                    <div class="mt-5 flex gap-2">
+                        <button onclick="toggleWatchlist(${stock.id})" class="flex-1 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center ${isSaved ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}">
+                            <i class="fa-solid fa-star mr-1.5"></i>${isSaved ? 'Watchlisted' : 'Add to Watchlist'}
+                        </button>
+                        <button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all">
+                            <i class="fa-solid fa-plus"></i> Trade
+                        </button>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function filterStocks() {
+            const query = document.getElementById('stock-search-input').value.toLowerCase();
+            const sector = document.getElementById('sector-filter').value;
+
+            const filtered = mockStocks.filter(stock => {
+                const matchesQuery = stock.ticker.toLowerCase().includes(query) || stock.name.toLowerCase().includes(query);
+                const matchesSector = sector === 'ALL' || (stock.sector && stock.sector.toLowerCase().includes(sector.toLowerCase()));
+                return matchesQuery && matchesSector;
+            });
+            renderStocks(filtered);
+        }
+
+        function toggleWatchlist(stockId) {
+            const index = state.watchlist.indexOf(stockId);
+            const stock = mockStocks.find(s => s.id === stockId);
+            if(index > -1) {
+                state.watchlist.splice(index, 1);
+                showToast(`Removed ${stock.ticker} from watchlist`, 'warning');
+            } else {
+                state.watchlist.push(stockId);
+                showToast(`Added ${stock.ticker} to watchlist`, 'success');
+            }
+            renderStocks(mockStocks);
+            renderWatchlist();
+            updateWatchlistBadge();
+        }
+
+        function renderWatchlist() {
+            const container = document.getElementById('watchlist-container');
+            container.innerHTML = '';
+            document.getElementById('watchlist-count').textContent = state.watchlist.length;
+
+            if(state.watchlist.length === 0) {
+                container.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500">Your watchlist is currently empty. Explore stocks to add items.</div>`;
+                return;
+            }
+
+            state.watchlist.forEach(id => {
+                const stock = mockStocks.find(s => s.id === id);
+                if(!stock) return;
+                const card = document.createElement('div');
+                card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 flex flex-col justify-between shadow-lg";
+                card.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <span class="text-xs font-bold text-indigo-400 bg-indigo-500/10 px-2 py-1 rounded-lg">${stock.exchange}</span>
+                            <h3 class="text-xl font-extrabold mt-2 tracking-tight">${stock.ticker}</h3>
+                            <p class="text-xs text-slate-400">${stock.name}</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-lg font-bold text-white">$${stock.price.toFixed(2)}</span>
+                            <p class="text-xs font-semibold text-emerald-400">Live DB</p>
+                        </div>
+                    </div>
+                    <div class="mt-5 flex gap-2">
+                        <button onclick="toggleWatchlist(${stock.id})" class="flex-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 py-2 rounded-xl text-xs font-semibold transition-all">
+                            <i class="fa-solid fa-trash-can mr-1.5"></i>Remove
+                        </button>
+                        <button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all">
+                            Trade
+                        </button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function updateWatchlistBadge() {
+            document.getElementById('watchlist-badge').textContent = state.watchlist.length;
+        }
+
+        function populateTradeDropdown() {
+            const select = document.getElementById('trade-ticker');
+            select.innerHTML = '';
+            mockStocks.forEach(stock => {
+                const opt = document.createElement('option');
+                opt.value = stock.ticker;
+                opt.textContent = `${stock.ticker} - ${stock.name} ($${stock.price.toFixed(2)})`;
+                select.appendChild(opt);
+            });
+        }
+
+        function openTradeModal() {
+            document.getElementById('trade-modal').classList.remove('hidden');
+            document.getElementById('trade-modal').classList.add('flex');
+        }
+        function closeTradeModal() {
+            document.getElementById('trade-modal').classList.remove('flex');
+            document.getElementById('trade-modal').classList.add('hidden');
+        }
+
+        function quickTrade(ticker, price) {
+            document.getElementById('trade-ticker').value = ticker;
+            document.getElementById('trade-price').value = price;
+            openTradeModal();
+        }
+
+        function handleNewTransaction(e) {
+            e.preventDefault();
+            const ticker = document.getElementById('trade-ticker').value;
+            const action = document.getElementById('trade-action').value;
+            const shares = parseInt(document.getElementById('trade-shares').value);
+            const price = parseFloat(document.getElementById('trade-price').value);
+            const date = document.getElementById('trade-date').value;
+
+            state.transactions.push({ date, action, ticker, shares, price });
+            closeTradeModal();
+            renderPortfolio();
+            showToast(`Successfully recorded ${action} order for ${shares} shares of ${ticker}`, 'success');
+        }
+
+        function renderPortfolio() {
+            const holdingsMap = {};
+
+            state.transactions.forEach(tx => {
+                if(!holdingsMap[tx.ticker]) {
+                    holdingsMap[tx.ticker] = { shares: 0, totalCost: 0 };
+                }
+                if(tx.action === 'BUY') {
+                    holdingsMap[tx.ticker].shares += tx.shares;
+                    holdingsMap[tx.ticker].totalCost += (tx.shares * tx.price);
+                } else if(tx.action === 'SELL') {
+                    holdingsMap[tx.ticker].shares -= tx.shares;
+                    holdingsMap[tx.ticker].totalCost -= (tx.shares * tx.price);
+                }
+            });
+
+            let totalPortfolioValue = 0;
+            let totalProfitLoss = 0;
+
+            const holdingsBody = document.getElementById('holdings-table-body');
+            holdingsBody.innerHTML = '';
+
+            const activeTickers = Object.keys(holdingsMap).filter(t => holdingsMap[t].shares > 0);
+
+            if(activeTickers.length === 0) {
+                holdingsBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">No active stock holdings found. Submit a BUY trade to get started.</td></tr>`;
+            } else {
+                activeTickers.forEach(ticker => {
+                    const h = holdingsMap[ticker];
+                    const stock = mockStocks.find(s => s.ticker === ticker);
+                    const currentPrice = stock ? stock.price : 0;
+                    const avgCost = h.shares > 0 ? (h.totalCost / h.shares) : 0;
+                    const marketVal = h.shares * currentPrice;
+                    const unrealizedPL = marketVal - h.totalCost;
+
+                    totalPortfolioValue += marketVal;
+                    totalProfitLoss += unrealizedPL;
+
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-slate-700/30 transition-all";
+                    row.innerHTML = `
+                        <td class="p-4 font-bold text-indigo-400">${ticker}</td>
+                        <td class="p-4 text-slate-300">${stock ? stock.name : 'Unknown'}</td>
+                        <td class="p-4 font-semibold">${h.shares}</td>
+                        <td class="p-4">$${avgCost.toFixed(2)}</td>
+                        <td class="p-4">$${currentPrice.toFixed(2)}</td>
+                        <td class="p-4 font-semibold text-white">$${marketVal.toFixed(2)}</td>
+                        <td class="p-4 font-semibold ${unrealizedPL >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${unrealizedPL >= 0 ? '+' : ''}$${unrealizedPL.toFixed(2)}</td>
+                    `;
+                    holdingsBody.appendChild(row);
+                });
+            }
+
+            document.getElementById('port-total-value').textContent = `$${totalPortfolioValue.toFixed(2)}`;
+            const plEl = document.getElementById('port-total-pl');
+            plEl.textContent = `${totalProfitLoss >= 0 ? '+' : ''}$${totalProfitLoss.toFixed(2)}`;
+            plEl.className = `text-3xl font-extrabold mt-2 ${totalProfitLoss >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+            const txBody = document.getElementById('transactions-table-body');
+            txBody.innerHTML = '';
+            state.transactions.slice().reverse().forEach(tx => {
+                const totalAmt = tx.shares * tx.price;
+                const row = document.createElement('tr');
+                row.className = "hover:bg-slate-700/30 transition-all";
+                row.innerHTML = `
+                    <td class="p-4 text-slate-400 text-xs">${tx.date}</td>
+                    <td class="p-4"><span class="px-2.5 py-1 rounded-lg text-xs font-bold ${tx.action === 'BUY' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}">${tx.action}</span></td>
+                    <td class="p-4 font-bold">${tx.ticker}</td>
+                    <td class="p-4">${tx.shares}</td>
+                    <td class="p-4">$${tx.price.toFixed(2)}</td>
+                    <td class="p-4 font-semibold">$${totalAmt.toFixed(2)}</td>
+                `;
+                txBody.appendChild(row);
+            });
+        }
+
+        function setAuthMode(mode) {
+            state.authMode = mode;
+            const title = document.getElementById('auth-title');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const regFields = document.getElementById('register-fields');
+            const loginBtn = document.getElementById('mode-login-btn');
+            const regBtn = document.getElementById('mode-register-btn');
+
+            if(mode === 'login') {
+                title.textContent = "Welcome Back";
+                submitBtn.textContent = "Sign In to Account";
+                regFields.classList.add('hidden');
+                loginBtn.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white transition-all";
+                regBtn.className = "flex-1 py-2 text-xs font-semibold rounded-lg text-slate-400 transition-all";
+            } else {
+                title.textContent = "Create Account";
+                submitBtn.textContent = "Register & Start Trading";
+                regFields.classList.remove('hidden');
+                regBtn.className = "flex-1 py-2 text-xs font-semibold rounded-lg bg-indigo-600 text-white transition-all";
+                loginBtn.className = "flex-1 py-2 text-xs font-semibold rounded-lg text-slate-400 transition-all";
+            }
+        }
+
+        function handleAuth(e) {
+            e.preventDefault();
+            const email = document.getElementById('auth-email').value;
+            const username = state.authMode === 'register' ? document.getElementById('reg-username').value : email.split('@')[0];
+
+            state.currentUser = username;
+            document.getElementById('user-display').textContent = username;
+            document.getElementById('auth-btn-text').textContent = "Sign Out";
+            document.getElementById('nav-auth').setAttribute('onclick', 'handleSignOut()');
+
+            showToast(`Successfully signed in as ${username}`, 'success');
+            switchTab('search');
+        }
+
+        function handleSignOut() {
+            state.currentUser = null;
+            document.getElementById('user-display').textContent = "Guest Mode";
+            document.getElementById('auth-btn-text').textContent = "Sign In";
+            document.getElementById('nav-auth').setAttribute('onclick', "switchTab('auth')");
+            showToast("Successfully signed out", 'info');
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const msg = document.getElementById('toast-msg');
+            const icon = document.getElementById('toast-icon');
+
+            msg.textContent = message;
+            if(type === 'success') {
+                icon.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+            } else if(type === 'warning') {
+                icon.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber-400"></i>';
+            } else {
+                icon.innerHTML = '<i class="fa-solid fa-circle-info text-indigo-400"></i>';
+            }
+
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
