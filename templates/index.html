@@ -310,6 +310,8 @@
             <div class="relative h-80 w-full">
                 <canvas id="stockChart" class="w-full h-full"></canvas>
             </div>
+            
+            <div id="stats-52w" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center text-xs"></div>
         </div>
     </div>
 
@@ -319,6 +321,28 @@
         let myStockChart = null;
         let currentStockData = [];
         let currentTicker = '';
+                let currentIndicators = {};
+
+        async function loadIndicators(ticker) {
+            currentIndicators = {};
+            const box = document.getElementById('stats-52w');
+            box.innerHTML = '';
+            try {
+                const res = await fetch(`http://127.0.0.1:5000/api/stock/${ticker}/indicators`);
+                if (!res.ok) return;
+                const data = await res.json();
+                data.series.forEach(p => currentIndicators[p.date] = p);
+                const s = data.stats_52w;
+                const tile = (label, val) => `<div class="bg-slate-900 border border-slate-700 rounded-xl p-3"><p class="text-slate-400">${label}</p><p class="font-bold text-white text-sm mt-1">${val}</p></div>`;
+                box.innerHTML =
+                    tile('52W High', `$${s.high_52w.toFixed(2)}`) +
+                    tile('52W Low', `$${s.low_52w.toFixed(2)}`) +
+                    tile('Avg Volume (52W)', Math.round(s.avg_volume).toLocaleString()) +
+                    tile('Latest Close', `$${s.latest_close.toFixed(2)}`);
+            } catch (e) {
+                console.error('Error loading indicators:', e);
+            }
+        }
 
         let state = {
             watchlist: [], 
@@ -359,24 +383,18 @@
         };
 
         async function fetchAllLatestPrices() {
-            for (let stock of mockStocks) {
-                try {
-                    const res = await fetch(`http://127.0.0.1:5000/api/stock/${stock.ticker}`);
-                    if (res.ok) {
-                        const json = await res.json();
-                        const priceArray = json.prices && json.prices[0] && json.prices[0].prices ? json.prices[0].prices : (json.prices || []);
-                        const validPrices = priceArray.filter(p => (p.close || p.Close || p.adj_close || p.Adj_Close) != null);
-                        if (validPrices.length > 0) {
-                            const latest = validPrices[validPrices.length - 1];
-                            stock.price = latest.close || latest.Close || latest.adj_close || latest.Adj_Close || 150.00;
-                        }
-                    }
-                } catch (e) {
-                    // Fallback silently if individual fetch fails
-                }
+            try {
+                const res = await fetch('http://127.0.0.1:5000/api/prices/latest');
+                const rows = await res.json();
+                const latestMap = {};
+                rows.forEach(r => { if (r.latest) latestMap[r.ticker] = r.latest.close; });
+                mockStocks.forEach(s => { if (latestMap[s.ticker] != null) s.price = latestMap[s.ticker]; });
+            } catch (e) {
+                console.error('Error loading latest prices:', e);
             }
             renderStocks(mockStocks);
             renderPortfolio();
+            populateTradeDropdown();
         }
 
         function switchTab(tabId) {
@@ -579,6 +597,7 @@
                     
                     currentStockData = validPrices;
                     currentTicker = ticker;
+                    await loadIndicators(ticker);
                     
                     // Default render ALL
                     filterChartData('ALL');
@@ -640,10 +659,13 @@
 
             const labels = filtered.map(p => p.date || p.Date);
             const prices = filtered.map(p => p.close || p.Close || p.adj_close || p.Adj_Close);
-            renderChart(labels, prices, currentTicker);
+
+            const ma20 = labels.map(d => currentIndicators[d] ? currentIndicators[d].ma20 : null);
+            const ma50 = labels.map(d => currentIndicators[d] ? currentIndicators[d].ma50 : null);
+            renderChart(labels, prices, currentTicker, ma20, ma50);
         }
 
-        function renderChart(labels, prices, ticker) {
+        function renderChart(labels, prices, ticker, ma20 = [], ma50 = []) {
             const canvasElement = document.getElementById('stockChart');
             
             if (myStockChart) {
@@ -665,6 +687,18 @@
                         borderWidth: 2,
                         fill: true,
                         tension: 0.1
+                    }, { label: '20-day MA', 
+                        data: ma20, 
+                        borderColor: '#f59e0b', 
+                        borderWidth: 1.5, 
+                        pointRadius: 0, 
+                        fill: false 
+                    }, { label: '50-day MA', 
+                        data: ma50, 
+                        borderColor: '#22d3ee', 
+                        borderWidth: 1.5, 
+                        pointRadius: 0, 
+                        fill: false 
                     }]
                 },
                 options: {
