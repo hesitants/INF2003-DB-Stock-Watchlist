@@ -48,6 +48,8 @@ stock_data = defaultdict(list)
 with open("sp500_stocks.csv", "r", encoding="utf-8") as f:
   reader = csv.DictReader(f)
   for row in reader:
+    if not row["Close"]:
+      continue
     raw_volume = row.get("Volume", "").replace(",", "").strip()
     volume_val = int(float(raw_volume)) if raw_volume else 0
 
