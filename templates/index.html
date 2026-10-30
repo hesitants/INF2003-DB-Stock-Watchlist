@@ -40,6 +40,7 @@
                 <button onclick="switchTab('search')" id="nav-search" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-indigo-400 bg-indigo-500/10"><i class="fa-solid fa-magnifying-glass mr-2"></i>Stock Search</button>
                 <button onclick="switchTab('watchlist')" id="nav-watchlist" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-star mr-2"></i>Watchlist <span id="watchlist-badge" class="ml-1 px-1.5 py-0.5 text-xs bg-indigo-600 text-white rounded-full">0</span></button>
                 <button onclick="switchTab('portfolio')" id="nav-portfolio" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-wallet mr-2"></i>Portfolio & Trades</button>
+                <button onclick="switchTab('discover')" id="nav-discover" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-compass mr-2"></i>Discover</button>
             </nav>
             <!-- User Status / Auth Button -->
             <div class="flex items-center space-x-3">
@@ -54,6 +55,7 @@
             <button onclick="switchTab('search')" id="m-nav-search" class="m-nav-btn text-indigo-400 text-xs flex flex-col items-center"><i class="fa-solid fa-magnifying-glass text-base mb-1"></i>Search</button>
             <button onclick="switchTab('watchlist')" id="m-nav-watchlist" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-star text-base mb-1"></i>Watchlist</button>
             <button onclick="switchTab('portfolio')" id="m-nav-portfolio" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-wallet text-base mb-1"></i>Portfolio</button>
+            <button onclick="switchTab('discover')" id="m-nav-discover" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-compass text-base mb-1"></i>Discover</button>
             <button onclick="switchTab('auth')" id="m-nav-auth" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-user text-base mb-1"></i>Account</button>
         </div>
     </header>
@@ -194,6 +196,53 @@
                         <tbody id="transactions-table-body" class="divide-y divide-slate-700 text-sm">
                             <!-- Populated via JS -->
                         </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB: DISCOVER (MongoDB text search + sector aggregation) -->
+        <section id="tab-discover" class="tab-content hidden space-y-6">
+            <div class="bg-gradient-to-r from-emerald-900/40 via-slate-800 to-slate-800 p-6 sm:p-8 rounded-2xl border border-emerald-500/20 shadow-xl">
+                <h1 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">Discover Companies by What They Do</h1>
+                <p class="text-slate-400 text-sm sm:text-base mb-6">Search business descriptions of all 502 S&amp;P 500 companies. Results are ranked by relevance using MongoDB full-text search.</p>
+                <form onsubmit="searchCompanies(event)" class="flex flex-col sm:flex-row gap-3">
+                    <div class="relative flex-1">
+                        <span class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400"><i class="fa-solid fa-magnifying-glass"></i></span>
+                        <input type="text" id="discover-input" placeholder="e.g. electric vehicles, cloud computing, cybersecurity" class="w-full pl-11 pr-4 py-3 bg-slate-900/80 border border-slate-700 rounded-xl focus:outline-none focus:border-emerald-500 text-slate-100 placeholder-slate-500 text-sm">
+                    </div>
+                    <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-3 rounded-xl text-sm font-medium transition-all">Search</button>
+                </form>
+                <div class="flex flex-wrap gap-2 mt-4">
+                    <button onclick="quickSearch('electric vehicles')" class="px-3 py-1 rounded-full text-xs bg-slate-700/60 hover:bg-slate-600 text-slate-300">electric vehicles</button>
+                    <button onclick="quickSearch('cloud computing')" class="px-3 py-1 rounded-full text-xs bg-slate-700/60 hover:bg-slate-600 text-slate-300">cloud computing</button>
+                    <button onclick="quickSearch('cybersecurity')" class="px-3 py-1 rounded-full text-xs bg-slate-700/60 hover:bg-slate-600 text-slate-300">cybersecurity</button>
+                    <button onclick="quickSearch('semiconductors')" class="px-3 py-1 rounded-full text-xs bg-slate-700/60 hover:bg-slate-600 text-slate-300">semiconductors</button>
+                    <button onclick="quickSearch('streaming')" class="px-3 py-1 rounded-full text-xs bg-slate-700/60 hover:bg-slate-600 text-slate-300">streaming</button>
+                </div>
+            </div>
+
+            <div id="discover-results" class="space-y-3"></div>
+
+            <div class="bg-slate-800 rounded-2xl border border-slate-700 shadow-xl p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="font-bold text-lg"><i class="fa-solid fa-chart-pie mr-2 text-emerald-400"></i>S&amp;P 500 Sector Overview</h3>
+                    <span class="text-xs text-slate-400">MongoDB group aggregation</span>
+                </div>
+                <div class="relative h-80 w-full mb-6"><canvas id="sectorChart"></canvas></div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400 text-xs font-semibold uppercase bg-slate-900/50">
+                                <th class="p-3">Sector</th>
+                                <th class="p-3">Companies</th>
+                                <th class="p-3">Market Cap</th>
+                                <th class="p-3">Index Weight</th>
+                                <th class="p-3">Avg Revenue Growth</th>
+                                <th class="p-3">Largest</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sector-table-body" class="divide-y divide-slate-700 text-sm"></tbody>
                     </table>
                 </div>
             </div>
@@ -400,6 +449,7 @@
         function switchTab(tabId) {
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            if (tabId === 'discover') loadSectorStats();
 
             document.querySelectorAll('.nav-btn').forEach(btn => {
                 btn.classList.remove('text-indigo-400', 'bg-indigo-500/10');
@@ -854,6 +904,99 @@
             document.getElementById('auth-btn-text').textContent = "Sign In";
             document.getElementById('nav-auth').setAttribute('onclick', "switchTab('auth')");
             showToast("Successfully signed out", 'info');
+        }
+
+        // ---------- DISCOVER TAB (MongoDB text search + sector stats) ----------
+        let sectorChart = null;
+
+        function quickSearch(term) {
+            document.getElementById('discover-input').value = term;
+            searchCompanies();
+        }
+
+        async function searchCompanies(e) {
+            if (e) e.preventDefault();
+            const q = document.getElementById('discover-input').value.trim();
+            const box = document.getElementById('discover-results');
+            if (!q) return;
+            box.innerHTML = `<div class="py-8 text-center text-slate-400 text-sm">Searching...</div>`;
+            try {
+                const res = await fetch(`http://127.0.0.1:5000/api/companies/search?q=${encodeURIComponent(q)}`);
+                const data = await res.json();
+                if (!res.ok || !data.results.length) {
+                    box.innerHTML = `<div class="py-8 text-center text-slate-500 text-sm">No companies found for "${q}".</div>`;
+                    return;
+                }
+                const topScore = data.results[0].score || 1;
+                box.innerHTML = `<p class="text-xs text-slate-400">${data.count} companies found for "${q}" (${data.match === 'phrase' ? 'exact phrase' : 'any word'} match), ranked by relevance</p>`;
+                data.results.forEach((c, i) => {
+                    const pct = Math.max(5, Math.round((c.score / topScore) * 100));
+                    const cap = c.market_cap ? `$${(c.market_cap / 1e9).toFixed(1)}B` : 'n/a';
+                    const card = document.createElement('div');
+                    card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 hover:border-emerald-500/40 transition-all shadow-lg";
+                    card.innerHTML = `
+                        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="text-slate-500 text-xs font-bold">#${i + 1}</span>
+                                    <h3 class="text-lg font-extrabold tracking-tight">${c.ticker}</h3>
+                                    <span class="text-sm text-slate-300 truncate">${c.name}</span>
+                                    <span class="text-xs px-2 py-0.5 rounded-lg bg-indigo-500/10 text-indigo-300">${c.sector || ''}</span>
+                                </div>
+                                <p class="text-xs text-slate-400 mt-2">${c.snippet}...</p>
+                                <div class="flex items-center gap-2 mt-3">
+                                    <span class="text-xs text-slate-500 w-20">Relevance</span>
+                                    <div class="flex-1 max-w-xs h-1.5 bg-slate-700 rounded-full"><div class="h-1.5 bg-emerald-500 rounded-full" style="width:${pct}%"></div></div>
+                                    <span class="text-xs text-slate-400">${c.score}</span>
+                                </div>
+                            </div>
+                            <div class="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
+                                <span class="text-sm font-bold text-white">${cap}</span>
+                                ${c.has_price_data
+                                    ? `<button onclick="openChartModal('${c.ticker}')" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold"><i class="fa-solid fa-chart-line mr-1"></i>View chart</button>`
+                                    : `<span class="px-3 py-1.5 bg-slate-700/60 text-slate-400 rounded-xl text-xs">No price data</span>`}
+                            </div>
+                        </div>`;
+                    box.appendChild(card);
+                });
+            } catch (err) {
+                console.error('Search failed:', err);
+                box.innerHTML = `<div class="py-8 text-center text-rose-400 text-sm">Search failed - is the Flask server running?</div>`;
+            }
+        }
+
+        async function loadSectorStats() {
+            if (sectorChart) return; // only load once
+            try {
+                const res = await fetch('http://127.0.0.1:5000/api/sectors/stats');
+                const sectors = await res.json();
+                document.getElementById('sector-table-body').innerHTML = sectors.map(s => `
+                    <tr class="hover:bg-slate-700/30">
+                        <td class="p-3 font-semibold text-slate-200">${s.sector}</td>
+                        <td class="p-3">${s.companies}</td>
+                        <td class="p-3">$${s.total_market_cap_bn.toLocaleString()}B</td>
+                        <td class="p-3">${s.index_weight_pct}%</td>
+                        <td class="p-3 ${s.avg_revenue_growth_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${s.avg_revenue_growth_pct >= 0 ? '+' : ''}${s.avg_revenue_growth_pct}%</td>
+                        <td class="p-3 font-bold text-indigo-400">${s.largest_company}</td>
+                    </tr>`).join('');
+                sectorChart = new Chart(document.getElementById('sectorChart').getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: sectors.map(s => s.sector),
+                        datasets: [{ label: 'Total market cap ($B)', data: sectors.map(s => s.total_market_cap_bn), backgroundColor: '#10b981', borderRadius: 4 }]
+                    },
+                    options: {
+                        indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', callback: v => `$${v.toLocaleString()}B` } },
+                            y: { grid: { display: false }, ticks: { color: '#cbd5e1' } }
+                        }
+                    }
+                });
+            } catch (err) {
+                console.error('Sector stats failed:', err);
+            }
         }
 
         function showToast(message, type = 'success') {
