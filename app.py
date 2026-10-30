@@ -1,6 +1,6 @@
 import os
 from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify, render_template, request
 from flask_cors import CORS
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -45,7 +45,7 @@ def get_companies():
     conn.close()
     return jsonify(companies)
   except Exception as e:
-    return jsonify({"error": str()}), 500
+    return jsonify({"error": str(e)}), 500
 
 
 # Route 2: Get historical stock prices for a specific ticker from MongoDB (NoSQL Database)
@@ -129,6 +129,80 @@ def get_latest_prices():
   try:
     pipeline = [{"$project": {"_id": 0, "ticker": 1, "latest": {"$last": "$prices"}}}]
     return jsonify(list(get_mongo_collection().aggregate(pipeline)))
+  except Exception as e:
+    return jsonify({"error": str(e)}), 500
+  
+def get_profiles_collection():
+  client = MongoClient(os.getenv("MONGO_URI"))
+  return client["stock_watchlist_db"]["company_profiles"]
+ 
+ 
+# Route 5: Full-text search over company descriptions (MongoDB $text + $lookup)
+# e.g. /api/companies/search?q=electric vehicles
+@app.route("/api/companies/search", methods=["GET"])
+def search_companies():
+  try:
+    q = request.args.get("q", "").strip()
+    if not q:
+      return jsonify({"error": "Missing ?q= search term"}), 400
+
+    # Multi-word search: try the exact phrase first ("electric vehicles"),
+    # and only fall back to matching any of the words if nothing is found.
+    attempts = [("phrase", f'"{q}"'), ("words", q)] if " " in q else [("words", q)]
+
+    for match_type, search_term in attempts:
+      pipeline = [
+          {"$match": {"$text": {"$search": search_term}}},     # uses the text index
+          {"$addFields": {"score": {"$meta": "textScore"}}},   # relevance score
+          {"$sort": {"score": -1}},
+          {"$limit": 20},
+          {"$lookup": {                                        # join to price collection
+              "from": "price_history_collection",
+              "localField": "ticker",
+              "foreignField": "ticker",
+              "pipeline": [{"$project": {"_id": 1}}],
+              "as": "price_doc",
+          }},
+          {"$project": {
+              "_id": 0, "ticker": 1, "name": 1, "sector": 1, "industry": 1,
+              "market_cap": "$financials.market_cap",
+              "score": {"$round": ["$score", 2]},
+              "has_price_data": {"$gt": [{"$size": "$price_doc"}, 0]},
+              "snippet": {"$substrCP": ["$summary", 0, 160]},
+          }},
+      ]
+      results = list(get_profiles_collection().aggregate(pipeline))
+      if results:
+        break
+
+    return jsonify({"query": q, "match": match_type, "count": len(results), "results": results})
+  except Exception as e:
+    return jsonify({"error": str(e)}), 500
+
+
+# Route 6: Sector summary from company profiles (MongoDB $group aggregation)
+@app.route("/api/sectors/stats", methods=["GET"])
+def sector_stats():
+  try:
+    pipeline = [
+        {"$sort": {"financials.market_cap": -1}},            # biggest first, so $first = largest
+        {"$group": {
+            "_id": "$sector",
+            "companies": {"$sum": 1},
+            "total_market_cap": {"$sum": "$financials.market_cap"},
+            "avg_revenue_growth": {"$avg": "$financials.revenue_growth"},
+            "total_index_weight": {"$sum": "$index_weight"},
+            "largest_company": {"$first": "$ticker"},
+        }},
+        {"$sort": {"total_market_cap": -1}},
+        {"$project": {
+            "_id": 0, "sector": "$_id", "companies": 1, "largest_company": 1,
+            "total_market_cap_bn": {"$round": [{"$divide": ["$total_market_cap", 1e9]}, 1]},
+            "avg_revenue_growth_pct": {"$round": [{"$multiply": ["$avg_revenue_growth", 100]}, 1]},
+            "index_weight_pct": {"$round": [{"$multiply": ["$total_index_weight", 100]}, 1]},
+        }},
+    ]
+    return jsonify(list(get_profiles_collection().aggregate(pipeline)))
   except Exception as e:
     return jsonify({"error": str(e)}), 500
 
