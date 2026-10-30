@@ -1,0 +1,19 @@
+test,database,index,median_ms,mean_ms,p95_ms,queries_per_sec,rows_returned
+1. Full history (1 ticker),PostgreSQL,no index,118.6,335.6,1255.6,3.0,3169
+1. Full history (1 ticker),MongoDB,no index,329.5,720.3,1927.0,1.4,3169
+1. Full history (1 ticker),PostgreSQL,with index,435.7,691.9,1568.6,1.4,3169
+1. Full history (1 ticker),MongoDB,with index,878.4,978.7,2267.4,1.0,3169
+2. 1-year range (1 ticker),PostgreSQL,no index,1384.3,1291.3,2415.7,0.8,253
+2. 1-year range (1 ticker),MongoDB,no index,3493.0,3170.9,4931.0,0.3,253
+2. 1-year range (1 ticker),PostgreSQL,with index,750.4,876.0,2247.2,1.1,253
+2. 1-year range (1 ticker),MongoDB,with index,2236.5,2429.9,4871.9,0.4,253
+3. 20-day moving average,PostgreSQL,no index,198.3,523.0,1697.7,1.9,3169
+3. 20-day moving average,MongoDB,no index,1569.6,2089.5,4599.9,0.5,3169
+3. 20-day moving average,PostgreSQL,with index,53.1,380.2,1665.3,2.6,3169
+3. 20-day moving average,MongoDB,with index,1987.2,2063.2,4263.4,0.5,3169
+4. Latest close (all tickers),PostgreSQL,no index,1149.5,1335.6,2549.4,0.7,172
+4. Latest close (all tickers),MongoDB,no index,,,,,"n/a - reads all documents, index not used"
+4. Latest close (all tickers),PostgreSQL,with index,1579.3,1523.2,2506.3,0.7,172
+4. Latest close (all tickers),MongoDB,with index,2166.6,2177.6,4191.2,0.5,172
+0. Network baseline (empty query),PostgreSQL,-,14.2,109.9,868.0,9.1,1
+0. Network baseline (empty query),MongoDB,-,378.0,851.4,2484.8,1.2,1

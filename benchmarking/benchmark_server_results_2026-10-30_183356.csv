@@ -1,0 +1,16 @@
+test,database,index,server_median_ms,server_min_ms,server_max_ms
+1. Full history (1 ticker),PostgreSQL,no index,98.42,95.89,345.37
+1. Full history (1 ticker),MongoDB,no index,0.0,0.0,0.0
+1. Full history (1 ticker),PostgreSQL,with index,2.24,1.74,7.19
+1. Full history (1 ticker),MongoDB,with index,0.0,0.0,0.0
+2. 1-year range (1 ticker),PostgreSQL,no index,46.3,45.81,51.66
+2. 1-year range (1 ticker),MongoDB,no index,4.0,4.0,6.0
+2. 1-year range (1 ticker),PostgreSQL,with index,0.18,0.18,0.27
+2. 1-year range (1 ticker),MongoDB,with index,4.0,4.0,8.0
+3. 20-day moving average,PostgreSQL,no index,101.49,98.83,110.36
+3. 20-day moving average,MongoDB,no index,16.5,13.0,26.0
+3. 20-day moving average,PostgreSQL,with index,4.5,3.86,4.8
+3. 20-day moving average,MongoDB,with index,16.5,14.0,22.0
+4. Latest close (all tickers),PostgreSQL,no index,348.1,346.18,362.92
+4. Latest close (all tickers),PostgreSQL,with index,349.47,344.72,353.7
+4. Latest close (all tickers),MongoDB,with index,100.0,93.0,120.0
