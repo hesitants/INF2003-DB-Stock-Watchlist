@@ -1,0 +1,31 @@
+{% extends "auth/_base.html" %}
+{% block title %}My account{% endblock %}
+{% block content %}
+<h1>My account</h1>
+<p><strong>Username:</strong> {{ user.username }}<br>
+   <strong>Email:</strong> {{ user.email }}<br>
+   <strong>Member since:</strong> {{ user.created_at.strftime('%d %b %Y') if user.created_at else '-' }}</p>
+
+<h2>Update details</h2>
+<form method="post" action="{{ url_for('auth.update_account') }}">
+  <label for="email">New email (leave blank to keep)</label>
+  <input id="email" name="email" type="email">
+  <label for="new_password">New password (leave blank to keep)</label>
+  <input id="new_password" name="new_password" type="password" minlength="8">
+  <label for="current_password">Current password (required)</label>
+  <input id="current_password" name="current_password" type="password" required>
+  <button type="submit">Save changes</button>
+</form>
+
+<hr>
+<h2>Delete account</h2>
+<p class="muted" style="text-align:left">This also deletes your watchlists and transactions. It cannot be undone.</p>
+<form method="post" action="{{ url_for('auth.delete_account') }}"
+      onsubmit="return confirm('Delete your account permanently?');">
+  <label for="del_password">Password</label>
+  <input id="del_password" name="password" type="password" required>
+  <button type="submit" class="danger">Delete my account</button>
+</form>
+
+<p class="muted"><a href="{{ url_for('index') }}">Back to home</a> · <a href="{{ url_for('auth.logout') }}">Log out</a></p>
+{% endblock %}

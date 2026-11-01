@@ -2,6 +2,9 @@ import os
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 from flask_cors import CORS
+load_dotenv()
+from auth import auth_bp, login_required
+from transaction import tx_bp
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from pymongo import MongoClient
@@ -10,6 +13,8 @@ from pymongo import MongoClient
 load_dotenv()
 
 app = Flask(__name__)
+app.register_blueprint(auth_bp)
+app.register_blueprint(tx_bp)
 CORS(app)
 
 
@@ -26,7 +31,7 @@ def get_mongo_collection():
 
 # Render the frontend homepage
 @app.route("/")
-def home():
+def index():
   return render_template("index.html")
 
 

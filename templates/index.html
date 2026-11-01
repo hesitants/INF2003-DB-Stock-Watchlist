@@ -191,6 +191,7 @@
                                 <th class="p-4">Shares</th>
                                 <th class="p-4">Execution Price</th>
                                 <th class="p-4">Total Amount</th>
+                                <th class="p-4">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="transactions-table-body" class="divide-y divide-slate-700 text-sm">
@@ -289,16 +290,16 @@
     </main>
 
     <!-- Modal: New Transaction -->
-    <div id="trade-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+       <div id="trade-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-6 shadow-2xl">
             <div class="flex justify-between items-center border-b border-slate-700 pb-4">
-                <h3 class="font-bold text-lg"><i class="fa-solid fa-right-left mr-2 text-indigo-400"></i>Record Stock Trade</h3>
+                <h3 id="trade-modal-title" class="font-bold text-lg"><i class="fa-solid fa-right-left mr-2 text-indigo-400"></i>Record Stock Trade</h3>
                 <button onclick="closeTradeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
             </div>
             <form onsubmit="handleNewTransaction(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-medium text-slate-300 mb-1">Select Security</label>
-                    <select id="trade-ticker" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
+                    <select id="trade-ticker" onchange="updateTradePrice()" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
                         <!-- Populated via JS -->
                     </select>
                 </div>
@@ -316,12 +317,13 @@
                     </div>
                 </div>
                 <div>
-                    <label class="block text-xs font-medium text-slate-300 mb-1">Execution Price ($)</label>
-                    <input type="number" step="0.01" id="trade-price" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500">
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Execution Price ($) <span class="text-slate-500">· closing price, filled automatically</span></label>
+                    <input type="text" id="trade-price" readonly placeholder="Choose a stock and date" class="w-full px-4 py-2.5 bg-slate-900/60 border border-slate-700 rounded-xl text-sm text-slate-300 cursor-not-allowed">
+                    <p id="trade-price-note" class="text-xs text-slate-500 mt-1"></p>
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-300 mb-1">Transaction Date</label>
-                    <input type="date" id="trade-date" required class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
+                    <input type="date" id="trade-date" required onchange="updateTradePrice()" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
                 </div>
                 <div class="flex space-x-3 pt-2">
                     <button type="button" onclick="closeTradeModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 py-2.5 rounded-xl text-sm font-medium transition-all">Cancel</button>
@@ -395,10 +397,9 @@
 
         let state = {
             watchlist: [], 
-            transactions: [
-                { date: "2026-10-01", action: "BUY", ticker: "AAPL", shares: 15, price: 175.00 },
-                { date: "2026-10-10", action: "BUY", ticker: "MSFT", shares: 10, price: 400.00 }
-            ],
+            transactions: [],
+            holdings: [],
+            editingTxId: null,
             currentUser: null,
             authMode: 'login'
         };
@@ -605,22 +606,61 @@
                 select.appendChild(opt);
             });
         }
-
         function openTradeModal() {
+            if (!state.currentUser) {
+                showToast('Please sign in to record trades', 'warning');
+                switchTab('auth');
+                return;
+            }
+            state.editingTxId = null;
+            document.getElementById('trade-modal-title').innerHTML =
+                '<i class="fa-solid fa-right-left mr-2 text-indigo-400"></i>Record Stock Trade';
+            document.getElementById('trade-ticker').disabled = false;
+            document.getElementById('trade-action').disabled = false;
             document.getElementById('trade-modal').classList.remove('hidden');
             document.getElementById('trade-modal').classList.add('flex');
+            updateTradePrice();
         }
         function closeTradeModal() {
             document.getElementById('trade-modal').classList.remove('flex');
             document.getElementById('trade-modal').classList.add('hidden');
+            state.editingTxId = null;
         }
 
         function quickTrade(ticker, price) {
             document.getElementById('trade-ticker').value = ticker;
-            document.getElementById('trade-price').value = price;
             openTradeModal();
         }
 
+        // Fill the read-only price box with the closing price from PostgreSQL
+        async function updateTradePrice() {
+            const ticker = document.getElementById('trade-ticker').value;
+            const date = document.getElementById('trade-date').value;
+            const priceEl = document.getElementById('trade-price');
+            const noteEl = document.getElementById('trade-price-note');
+            if (!ticker || !date) return;
+            priceEl.value = 'Loading...';
+            noteEl.textContent = '';
+            try {
+                const res = await fetch(`/api/price?ticker=${encodeURIComponent(ticker)}&date=${date}`);
+                const data = await res.json();
+                if (!res.ok) {
+                    priceEl.value = '';
+                    noteEl.textContent = data.error;
+                    noteEl.className = 'text-xs text-rose-400 mt-1';
+                    return;
+                }
+                priceEl.value = data.price.toFixed(2);
+                noteEl.textContent = data.price_date === date
+                    ? `Closing price on ${data.price_date}`
+                    : `No trading on ${date}; using the last close on ${data.price_date}`;
+                noteEl.className = 'text-xs text-slate-500 mt-1';
+            } catch (e) {
+                priceEl.value = '';
+                noteEl.textContent = 'Could not load price.';
+            }
+        }
+        
         async function openChartModal(ticker) {
             const modal = document.getElementById('chart-modal');
             modal.classList.remove('hidden');
@@ -771,54 +811,98 @@
             });
         }
 
-        function handleNewTransaction(e) {
+               // ---------- TRANSACTIONS & PORTFOLIO (PostgreSQL) ----------
+        async function loadPortfolio() {
+            if (!state.currentUser) {
+                state.transactions = [];
+                state.holdings = [];
+                renderPortfolio();
+                return;
+            }
+            try {
+                const [txRes, hRes] = await Promise.all([fetch('/api/transactions'), fetch('/api/holdings')]);
+                state.transactions = txRes.ok ? await txRes.json() : [];
+                state.holdings = hRes.ok ? await hRes.json() : [];
+            } catch (e) {
+                console.error('Error loading portfolio:', e);
+                showToast('Failed to load your trades', 'warning');
+            }
+            renderPortfolio();
+        }
+
+        async function handleNewTransaction(e) {
             e.preventDefault();
             const ticker = document.getElementById('trade-ticker').value;
             const action = document.getElementById('trade-action').value;
             const shares = parseInt(document.getElementById('trade-shares').value);
-            const price = parseFloat(document.getElementById('trade-price').value);
             const date = document.getElementById('trade-date').value;
+            const editing = state.editingTxId;
 
-            state.transactions.push({ date, action, ticker, shares, price });
+            const res = await fetch(editing ? `/api/transactions/${editing}` : '/api/transactions', {
+                method: editing ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ticker, action, shares, date })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                showToast(data.error || 'Trade failed', 'warning');
+                return;
+            }
             closeTradeModal();
-            renderPortfolio();
-            showToast(`Successfully recorded ${action} order for ${shares} shares of ${ticker}`, 'success');
+            await loadPortfolio();
+            showToast(editing
+                ? `Updated transaction: ${shares} shares at $${data.price.toFixed(2)}`
+                : `Recorded ${action} of ${shares} ${ticker} at $${data.price.toFixed(2)}`, 'success');
+        }
+
+        function editTransaction(txId) {
+            const tx = state.transactions.find(t => t.transaction_id === txId);
+            if (!tx) return;
+            openTradeModal();
+            state.editingTxId = txId;
+            document.getElementById('trade-modal-title').innerHTML =
+                '<i class="fa-solid fa-pen mr-2 text-indigo-400"></i>Edit Transaction';
+            document.getElementById('trade-ticker').value = tx.ticker;
+            document.getElementById('trade-action').value = tx.action;
+            document.getElementById('trade-ticker').disabled = true;   // only shares and date can change
+            document.getElementById('trade-action').disabled = true;
+            document.getElementById('trade-shares').value = tx.shares;
+            document.getElementById('trade-date').value = tx.date;
+            updateTradePrice();
+        }
+
+        async function deleteTransaction(txId) {
+            const tx = state.transactions.find(t => t.transaction_id === txId);
+            if (!tx || !confirm(`Delete ${tx.action} ${tx.shares} ${tx.ticker} on ${tx.date}?`)) return;
+            const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
+            const data = await res.json();
+            if (!res.ok) {
+                showToast(data.error || 'Delete failed', 'warning');
+                return;
+            }
+            await loadPortfolio();
+            showToast('Transaction deleted', 'info');
         }
 
         function renderPortfolio() {
-            const holdingsMap = {};
-
-            state.transactions.forEach(tx => {
-                if(!holdingsMap[tx.ticker]) {
-                    holdingsMap[tx.ticker] = { shares: 0, totalCost: 0 };
-                }
-                if(tx.action === 'BUY') {
-                    holdingsMap[tx.ticker].shares += tx.shares;
-                    holdingsMap[tx.ticker].totalCost += (tx.shares * tx.price);
-                } else if(tx.action === 'SELL') {
-                    holdingsMap[tx.ticker].shares -= tx.shares;
-                    holdingsMap[tx.ticker].totalCost -= (tx.shares * tx.price);
-                }
-            });
-
             let totalPortfolioValue = 0;
             let totalProfitLoss = 0;
 
             const holdingsBody = document.getElementById('holdings-table-body');
             holdingsBody.innerHTML = '';
 
-            const activeTickers = Object.keys(holdingsMap).filter(t => holdingsMap[t].shares > 0);
-
-            if(activeTickers.length === 0) {
+            if (!state.currentUser) {
+                holdingsBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">Sign in to see your holdings.</td></tr>`;
+            } else if (state.holdings.length === 0) {
                 holdingsBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">No active stock holdings found. Submit a BUY trade to get started.</td></tr>`;
             } else {
-                activeTickers.forEach(ticker => {
-                    const h = holdingsMap[ticker];
-                    const stock = mockStocks.find(s => s.ticker === ticker);
+                state.holdings.forEach(h => {
+                    // net shares + avg cost from PostgreSQL, current price from MongoDB
+                    const stock = mockStocks.find(s => s.ticker === h.ticker);
                     const currentPrice = stock ? stock.price : 0;
-                    const avgCost = h.shares > 0 ? (h.totalCost / h.shares) : 0;
-                    const marketVal = h.shares * currentPrice;
-                    const unrealizedPL = marketVal - h.totalCost;
+                    const costBasis = h.net_shares * h.avg_cost;
+                    const marketVal = h.net_shares * currentPrice;
+                    const unrealizedPL = marketVal - costBasis;
 
                     totalPortfolioValue += marketVal;
                     totalProfitLoss += unrealizedPL;
@@ -826,13 +910,13 @@
                     const row = document.createElement('tr');
                     row.className = "hover:bg-slate-700/30 transition-all";
                     row.innerHTML = `
-                        <td class="p-4 font-bold text-indigo-400">${ticker}</td>
-                        <td class="p-4 text-slate-300">${stock ? stock.name : 'Unknown'}</td>
-                        <td class="p-4 font-semibold">${h.shares}</td>
-                        <td class="p-4">$${avgCost.toFixed(2)}</td>
+                        <td class="p-4 font-bold text-indigo-400">${h.ticker}</td>
+                        <td class="p-4 text-slate-300">${h.security_name}</td>
+                        <td class="p-4 font-semibold">${h.net_shares}</td>
+                        <td class="p-4">$${h.avg_cost.toFixed(2)}</td>
                         <td class="p-4">$${currentPrice.toFixed(2)}</td>
                         <td class="p-4 font-semibold text-white">$${marketVal.toFixed(2)}</td>
-                        <td class="p-4 font-semibold ${unrealizedPL >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${unrealizedPL >= 0 ? '+' : ''}$${unrealizedPL.toFixed(2)}</td>
+                        <td class="p-4 font-semibold ${unrealizedPL >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${unrealizedPL >= 0 ? '+' : '-'}$${Math.abs(unrealizedPL).toFixed(2)}</td>
                     `;
                     holdingsBody.appendChild(row);
                 });
@@ -840,12 +924,15 @@
 
             document.getElementById('port-total-value').textContent = `$${totalPortfolioValue.toFixed(2)}`;
             const plEl = document.getElementById('port-total-pl');
-            plEl.textContent = `${totalProfitLoss >= 0 ? '+' : ''}$${totalProfitLoss.toFixed(2)}`;
+            plEl.textContent = `${totalProfitLoss >= 0 ? '+' : '-'}$${Math.abs(totalProfitLoss).toFixed(2)}`;
             plEl.className = `text-3xl font-extrabold mt-2 ${totalProfitLoss >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
             const txBody = document.getElementById('transactions-table-body');
             txBody.innerHTML = '';
-            state.transactions.slice().reverse().forEach(tx => {
+            if (state.transactions.length === 0) {
+                txBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">No transactions yet.</td></tr>`;
+            }
+            state.transactions.forEach(tx => {   // already newest first from the server
                 const totalAmt = tx.shares * tx.price;
                 const row = document.createElement('tr');
                 row.className = "hover:bg-slate-700/30 transition-all";
@@ -856,11 +943,14 @@
                     <td class="p-4">${tx.shares}</td>
                     <td class="p-4">$${tx.price.toFixed(2)}</td>
                     <td class="p-4 font-semibold">$${totalAmt.toFixed(2)}</td>
+                    <td class="p-4 space-x-3 whitespace-nowrap">
+                        <button onclick="editTransaction(${tx.transaction_id})" class="text-slate-400 hover:text-indigo-400" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                        <button onclick="deleteTransaction(${tx.transaction_id})" class="text-slate-400 hover:text-rose-400" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                    </td>
                 `;
                 txBody.appendChild(row);
             });
         }
-
         function setAuthMode(mode) {
             state.authMode = mode;
             const title = document.getElementById('auth-title');
@@ -884,28 +974,77 @@
             }
         }
 
-        function handleAuth(e) {
-            e.preventDefault();
-            const email = document.getElementById('auth-email').value;
-            const username = state.authMode === 'register' ? document.getElementById('reg-username').value : email.split('@')[0];
-
+               // ---------- AUTH (real login, stored in PostgreSQL users table) ----------
+        function setLoggedInUI(username) {
             state.currentUser = username;
-            document.getElementById('user-display').textContent = username;
+            document.getElementById('user-display').innerHTML =
+                `Hi, ${username} · <a href="/account" class="text-indigo-400 hover:underline">My account</a>`;
             document.getElementById('auth-btn-text').textContent = "Sign Out";
             document.getElementById('nav-auth').setAttribute('onclick', 'handleSignOut()');
-
-            showToast(`Successfully signed in as ${username}`, 'success');
-            switchTab('search');
+            loadPortfolio();
         }
 
-        function handleSignOut() {
+        function setLoggedOutUI() {
             state.currentUser = null;
             document.getElementById('user-display').textContent = "Guest Mode";
             document.getElementById('auth-btn-text').textContent = "Sign In";
             document.getElementById('nav-auth').setAttribute('onclick', "switchTab('auth')");
-            showToast("Successfully signed out", 'info');
+            loadPortfolio();
         }
 
+        // On page load: keep the user signed in after a refresh
+        async function checkSession() {
+            try {
+                const res = await fetch('/api/auth/me');
+                const data = await res.json();
+                if (data.logged_in) setLoggedInUI(data.username);
+            } catch (e) {
+                console.error('Could not check login status:', e);
+            }
+        }
+        checkSession();
+
+        async function handleAuth(e) {
+            e.preventDefault();
+            const email = document.getElementById('auth-email').value.trim();
+            const password = document.getElementById('auth-password').value;
+            const statusEl = document.getElementById('auth-status');
+            const isRegister = state.authMode === 'register';
+
+            const body = isRegister
+                ? { username: document.getElementById('reg-username').value.trim(), email, password }
+                : { email, password };
+
+            statusEl.textContent = isRegister ? 'Creating account...' : 'Signing in...';
+            try {
+                const res = await fetch(isRegister ? '/api/auth/register' : '/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    statusEl.textContent = data.error || 'Something went wrong.';
+                    statusEl.className = 'text-center text-xs text-rose-400';
+                    return;
+                }
+                statusEl.textContent = '';
+                document.getElementById('auth-form').reset();
+                setLoggedInUI(data.username);
+                showToast(isRegister ? `Account created. Welcome, ${data.username}!`
+                                     : `Successfully signed in as ${data.username}`, 'success');
+                switchTab('search');
+            } catch (err) {
+                statusEl.textContent = 'Cannot reach the server. Is app.py running?';
+                statusEl.className = 'text-center text-xs text-rose-400';
+            }
+        }
+
+        async function handleSignOut() {
+            try { await fetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+            setLoggedOutUI();
+            showToast("Successfully signed out", 'info');
+        }
         // ---------- DISCOVER TAB (MongoDB text search + sector stats) ----------
         let sectorChart = null;
 
