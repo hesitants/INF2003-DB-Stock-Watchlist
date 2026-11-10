@@ -120,6 +120,15 @@
                 </div>
             </div>
 
+            <!-- Watchlist picker: switch, create, rename, delete -->
+            <div id="watchlist-bar" class="flex flex-wrap items-center gap-2 bg-slate-800 px-4 py-3 rounded-2xl border border-slate-700">
+                <i class="fa-solid fa-list text-indigo-400 mr-1"></i>
+                <select id="watchlist-select" onchange="switchWatchlist(this.value)" class="flex-1 min-w-[160px] px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200"><option value="">Sign in to use watchlists</option></select>
+                <button onclick="createWatchlist()" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all"><i class="fa-solid fa-plus mr-1"></i>New</button>
+                <button onclick="renameWatchlist()" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all"><i class="fa-solid fa-pen mr-1"></i>Rename</button>
+                <button onclick="deleteWatchlist()" class="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-semibold transition-all"><i class="fa-solid fa-trash-can mr-1"></i>Delete list</button>
+            </div>
+
             <div id="watchlist-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <!-- Dynamically populated via JS -->
             </div>
@@ -396,7 +405,9 @@
         }
 
         let state = {
-            watchlist: [], 
+            watchlist: [],          // tickers in the selected watchlist
+            watchlists: [],         // all of the user's watchlists from PostgreSQL
+            activeWatchlistId: null,
             transactions: [],
             holdings: [],
             editingTxId: null,
@@ -444,6 +455,7 @@
             }
             renderStocks(mockStocks);
             renderPortfolio();
+            renderWatchlist();
             populateTradeDropdown();
         }
 
@@ -476,7 +488,7 @@
             }
 
             stocksToRender.forEach(stock => {
-                const isSaved = state.watchlist.includes(stock.id);
+                const isSaved = state.watchlist.includes(stock.ticker);
                 const card = document.createElement('div');
                 card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 hover:border-indigo-500/50 transition-all flex flex-col justify-between shadow-lg";
                 card.innerHTML = `
@@ -497,7 +509,7 @@
                         </div>
                     </div>
                     <div class="mt-5 flex gap-2">
-                        <button onclick="toggleWatchlist(${stock.id})" class="flex-1 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center ${isSaved ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}">
+                        <button onclick="toggleWatchlist('${stock.ticker}')" class="flex-1 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center ${isSaved ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}">
                             <i class="fa-solid fa-star mr-1.5"></i>${isSaved ? 'Watchlisted' : 'Add to Watchlist'}
                         </button>
                         <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all" title="View Chart">
@@ -524,19 +536,124 @@
             renderStocks(filtered);
         }
 
-        function toggleWatchlist(stockId) {
-            const index = state.watchlist.indexOf(stockId);
-            const stock = mockStocks.find(s => s.id === stockId);
-            if(index > -1) {
-                state.watchlist.splice(index, 1);
-                showToast(`Removed ${stock.ticker} from watchlist`, 'warning');
-            } else {
-                state.watchlist.push(stockId);
-                showToast(`Added ${stock.ticker} to watchlist`, 'success');
+                // ---------- WATCHLISTS (PostgreSQL) ----------
+        async function loadWatchlists() {
+            if (!state.currentUser) {
+                state.watchlists = [];
+                state.activeWatchlistId = null;
+                state.watchlist = [];
+                refreshWatchlistUI();
+                return;
             }
+            try {
+                const res = await fetch('/api/watchlists');
+                state.watchlists = res.ok ? await res.json() : [];
+            } catch (e) {
+                console.error('Error loading watchlists:', e);
+                state.watchlists = [];
+            }
+            // keep the same list selected if it still exists, otherwise pick the first
+            if (!state.watchlists.some(w => w.watchlist_id === state.activeWatchlistId)) {
+                state.activeWatchlistId = state.watchlists.length ? state.watchlists[0].watchlist_id : null;
+            }
+            refreshWatchlistUI();
+        }
+
+        function refreshWatchlistUI() {
+            const active = state.watchlists.find(w => w.watchlist_id === state.activeWatchlistId);
+            state.watchlist = active ? active.tickers : [];
+
+            const select = document.getElementById('watchlist-select');
+            select.innerHTML = state.watchlists.length
+                ? state.watchlists.map(w =>
+                    `<option value="${w.watchlist_id}" ${w.watchlist_id === state.activeWatchlistId ? 'selected' : ''}>${w.name} (${w.tickers.length})</option>`).join('')
+                : `<option value="">${state.currentUser ? 'No watchlists yet - click New' : 'Sign in to use watchlists'}</option>`;
+
             renderStocks(mockStocks);
             renderWatchlist();
             updateWatchlistBadge();
+        }
+
+        function switchWatchlist(id) {
+            state.activeWatchlistId = parseInt(id);
+            refreshWatchlistUI();
+        }
+
+        async function apiCall(url, method, body) {
+            const res = await fetch(url, {
+                method,
+                headers: { 'Content-Type': 'application/json' },
+                body: body ? JSON.stringify(body) : undefined
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Something went wrong');
+            return data;
+        }
+
+        function requireLogin() {
+            if (state.currentUser) return true;
+            showToast('Please sign in to use watchlists', 'warning');
+            switchTab('auth');
+            return false;
+        }
+
+        async function createWatchlist() {
+            if (!requireLogin()) return;
+            const name = prompt('Name for the new watchlist:', 'My Watchlist');
+            if (name === null) return;
+            try {
+                const wl = await apiCall('/api/watchlists', 'POST', { name });
+                state.activeWatchlistId = wl.watchlist_id;
+                await loadWatchlists();
+                showToast(`Created "${wl.name}"`, 'success');
+            } catch (e) { showToast(e.message, 'warning'); }
+        }
+
+        async function renameWatchlist() {
+            if (!requireLogin()) return;
+            const active = state.watchlists.find(w => w.watchlist_id === state.activeWatchlistId);
+            if (!active) return showToast('Create a watchlist first', 'warning');
+            const name = prompt('New name:', active.name);
+            if (name === null) return;
+            try {
+                await apiCall(`/api/watchlists/${active.watchlist_id}`, 'PUT', { name });
+                await loadWatchlists();
+                showToast('Watchlist renamed', 'success');
+            } catch (e) { showToast(e.message, 'warning'); }
+        }
+
+        async function deleteWatchlist() {
+            if (!requireLogin()) return;
+            const active = state.watchlists.find(w => w.watchlist_id === state.activeWatchlistId);
+            if (!active) return;
+            if (!confirm(`Delete "${active.name}" and its ${active.tickers.length} stocks?`)) return;
+            try {
+                await apiCall(`/api/watchlists/${active.watchlist_id}`, 'DELETE');
+                state.activeWatchlistId = null;
+                await loadWatchlists();
+                showToast('Watchlist deleted', 'info');
+            } catch (e) { showToast(e.message, 'warning'); }
+        }
+
+        async function toggleWatchlist(ticker) {
+            if (!requireLogin()) return;
+            try {
+                // first time: make a default list automatically
+                if (!state.activeWatchlistId) {
+                    const wl = await apiCall('/api/watchlists', 'POST', { name: 'My Watchlist' });
+                    state.activeWatchlistId = wl.watchlist_id;
+                }
+                const id = state.activeWatchlistId;
+                const listName = state.watchlists.find(w => w.watchlist_id === id)?.name || 'My Watchlist';
+                if (state.watchlist.includes(ticker)) {
+                    await apiCall(`/api/watchlists/${id}/items/${ticker}`, 'DELETE');
+                    showToast(`Removed ${ticker} from ${listName}`, 'warning');
+                } else {
+                    await apiCall(`/api/watchlists/${id}/items`, 'POST', { ticker });
+                    showToast(`Added ${ticker} to ${listName}`, 'success');
+                }
+                await loadWatchlists();
+            } catch (e) { showToast(e.message, 'warning'); }
         }
 
         function renderWatchlist() {
@@ -546,13 +663,18 @@
 
             const searchQuery = document.getElementById('watchlist-search-input') ? document.getElementById('watchlist-search-input').value.toLowerCase() : '';
 
-            const watchlistStocks = state.watchlist.map(id => mockStocks.find(s => s.id === id)).filter(Boolean);
+            const watchlistStocks = state.watchlist.map(t => mockStocks.find(s => s.ticker === t)).filter(Boolean);
             const filteredWatchlist = watchlistStocks.filter(stock => 
                 stock.ticker.toLowerCase().includes(searchQuery) || stock.name.toLowerCase().includes(searchQuery)
             );
 
+            if (!state.currentUser) {
+                container.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500">Sign in to save stocks to your watchlists.</div>`;
+                return;
+            }
+
             if(state.watchlist.length === 0) {
-                container.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500">Your watchlist is currently empty. Explore stocks to add items.</div>`;
+                container.innerHTML = `<div class="col-span-full py-12 text-center text-slate-500">This watchlist is empty. Click "Add to Watchlist" on any stock in Stock Search.</div>`;
                 return;
             }
 
@@ -577,7 +699,7 @@
                         </div>
                     </div>
                     <div class="mt-5 flex gap-2">
-                        <button onclick="toggleWatchlist(${stock.id})" class="flex-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 py-2 rounded-xl text-xs font-semibold transition-all">
+                        <button onclick="toggleWatchlist('${stock.ticker}')" class="flex-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 py-2 rounded-xl text-xs font-semibold transition-all">
                             <i class="fa-solid fa-trash-can mr-1.5"></i>Remove
                         </button>
                         <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all">
@@ -982,6 +1104,7 @@
             document.getElementById('auth-btn-text').textContent = "Sign Out";
             document.getElementById('nav-auth').setAttribute('onclick', 'handleSignOut()');
             loadPortfolio();
+            loadWatchlists();
         }
 
         function setLoggedOutUI() {
@@ -990,6 +1113,7 @@
             document.getElementById('auth-btn-text').textContent = "Sign In";
             document.getElementById('nav-auth').setAttribute('onclick', "switchTab('auth')");
             loadPortfolio();
+            loadWatchlists();
         }
 
         // On page load: keep the user signed in after a refresh
