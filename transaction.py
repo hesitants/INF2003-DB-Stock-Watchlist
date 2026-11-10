@@ -4,14 +4,17 @@ Buy / sell transactions and holdings for the logged-in user (PostgreSQL).
 - The execution price is NOT typed by the user. It is looked up from the
   `prices` table: the closing price on the chosen date, or the last trading
   day before it (weekends / holidays).
-- A user can never hold negative shares. After every insert, edit or delete
-  we run a window-function query that replays the user's trades in date order;
-  if the running share count ever drops below 0, the change is rolled back.
+- A user can never hold negative shares. This is enforced INSIDE PostgreSQL by
+  the trigger trg_prevent_negative_holdings (sql/oversell_trigger.sql): after
+  every insert, edit or delete it replays the user's trades in date order and
+  raises a check_violation if the running share count ever drops below 0.
+  Python just catches that error and shows its message to the user.
 """
 import os
 from datetime import date
 
 import psycopg2
+from psycopg2 import errors
 from psycopg2.extras import RealDictCursor
 from flask import Blueprint, jsonify, request, session
 
@@ -74,31 +77,6 @@ def lookup_price(cur, ticker, trade_date):
     if row is None:
         raise TradeError(f"No price data for {ticker} on or before {trade_date}.")
     return row["security_id"], round(float(row["close"]), 2), row["price_date"]
-
-
-def check_never_negative(cur, user_id, security_id):
-    """Replay this user's trades for one stock in date order (window function).
-    Raise if the running share count ever goes below zero."""
-    cur.execute(
-        """SELECT transaction_date, running_shares
-           FROM (
-               SELECT transaction_date,
-                      SUM(CASE WHEN action = 'BUY' THEN shares ELSE -shares END)
-                          OVER (ORDER BY transaction_date, transaction_id) AS running_shares
-               FROM transactions
-               WHERE user_id = %s AND security_id = %s
-           ) t
-           WHERE running_shares < 0
-           ORDER BY transaction_date
-           LIMIT 1""",
-        (user_id, security_id),
-    )
-    bad = cur.fetchone()
-    if bad:
-        raise TradeError(
-            f"Not enough shares: this would leave you with {bad['running_shares']} "
-            f"shares on {bad['transaction_date']}. You can't sell more than you hold."
-        )
 
 
 def lock_user(cur, user_id):
@@ -181,11 +159,12 @@ def create_transaction():
                 (user_id, security_id, action, shares, trade_date, price),
             )
             new_id = cur.fetchone()["transaction_id"]
-            check_never_negative(cur, user_id, security_id)
         return jsonify({"transaction_id": new_id, "ticker": ticker, "action": action,
                         "shares": shares, "price": price}), 201
     except TradeError as e:
         return jsonify({"error": str(e)}), 400
+    except errors.CheckViolation as e:  # raised by trg_prevent_negative_holdings
+        return jsonify({"error": e.diag.message_primary}), 400
     finally:
         conn.close()
 
@@ -223,10 +202,11 @@ def update_transaction(tx_id):
                    WHERE transaction_id = %s AND user_id = %s""",
                 (shares, trade_date, price, tx_id, user_id),
             )
-            check_never_negative(cur, user_id, security_id)
         return jsonify({"transaction_id": tx_id, "shares": shares, "price": price})
     except TradeError as e:
         return jsonify({"error": str(e)}), 400
+    except errors.CheckViolation as e:  # raised by trg_prevent_negative_holdings
+        return jsonify({"error": e.diag.message_primary}), 400
     finally:
         conn.close()
 
@@ -252,11 +232,13 @@ def delete_transaction(tx_id):
             row = cur.fetchone()
             if row is None:
                 return jsonify({"error": "Transaction not found."}), 404
-            # e.g. deleting an old BUY could leave a later SELL with nothing to sell
-            check_never_negative(cur, user_id, row["security_id"])
+            # the trigger also checks deletes: e.g. deleting an old BUY could leave
+            # a later SELL with nothing to sell
         return jsonify({"deleted": tx_id})
     except TradeError as e:
         return jsonify({"error": str(e)}), 400
+    except errors.CheckViolation as e:  # raised by trg_prevent_negative_holdings
+        return jsonify({"error": e.diag.message_primary}), 400
     finally:
         conn.close()
 
