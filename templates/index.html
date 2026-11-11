@@ -385,7 +385,7 @@
         let myStockChart = null;
         let currentStockData = [];
         let currentTicker = '';
-                let currentIndicators = {};
+        let currentIndicators = {};
 
         async function loadIndicators(ticker) {
             currentIndicators = {};
@@ -430,7 +430,7 @@
                     name: c.security_name,
                     sector: c.sector || "General",
                     exchange: c.listing_exchange || "US",
-                    price: 150.00,
+                    price: 0.00,
                     change: "Live DB"
                 }));
 
@@ -453,10 +453,23 @@
                 const rows = await res.json();
                 const latestMap = {};
                 rows.forEach(r => { if (r.latest) latestMap[r.ticker] = r.latest.close; });
-                mockStocks.forEach(s => { if (latestMap[s.ticker] != null) s.price = latestMap[s.ticker]; });
+                mockStocks.forEach(s => { 
+                    s.price = latestMap[s.ticker] != null ? latestMap[s.ticker] : 0; 
+                });
             } catch (e) {
                 console.error('Error loading latest prices:', e);
             }
+
+            // SORT: Put stocks with valid prices (> 0) first, and no price data (0) at the bottom
+            mockStocks.sort((a, b) => {
+                const priceA = a.price && a.price > 0 ? a.price : 0;
+                const priceB = b.price && b.price > 0 ? b.price : 0;
+                
+                if (priceA > 0 && priceB === 0) return -1; // A comes first
+                if (priceA === 0 && priceB > 0) return 1;  // B comes first
+                return a.ticker.localeCompare(b.ticker);    // Alphabetical fallback if both have prices or both don't
+            });
+
             renderStocks(mockStocks);
             renderPortfolio();
             renderWatchlist();
@@ -498,6 +511,7 @@
 
             stocksToRender.forEach(stock => {
                 const isSaved = state.watchlist.includes(stock.ticker);
+                const hasPrice = stock.price && stock.price > 0;
                 const card = document.createElement('div');
                 card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 hover:border-indigo-500/50 transition-all flex flex-col justify-between shadow-lg";
                 card.innerHTML = `
@@ -509,8 +523,10 @@
                                 <p class="text-xs text-slate-400 truncate max-w-[200px]">${stock.name}</p>
                             </div>
                             <div class="text-right">
-                                <span class="text-lg font-bold text-white">$${stock.price.toFixed(2)}</span>
-                                <p class="text-xs font-semibold text-emerald-400">Live DB</p>
+                                ${hasPrice 
+                                    ? `<span class="text-lg font-bold text-white">$${stock.price.toFixed(2)}</span><p class="text-xs font-semibold text-emerald-400">Live DB</p>`
+                                    : `<span class="text-xs font-medium text-slate-400 bg-slate-900/60 px-2.5 py-1 rounded-lg border border-slate-700">No price data</span>`
+                                }
                             </div>
                         </div>
                         <div class="mt-4 pt-3 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-400">
@@ -524,9 +540,10 @@
                         <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all" title="View Chart">
                             <i class="fa-solid fa-chart-line"></i>
                         </button>
-                        <button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all">
-                            <i class="fa-solid fa-plus"></i> Trade
-                        </button>
+                        ${hasPrice
+                            ? `<button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all"><i class="fa-solid fa-plus"></i> Trade</button>`
+                            : `<button disabled class="px-3 py-2 bg-slate-700/40 text-slate-500 rounded-xl text-xs font-semibold cursor-not-allowed" title="Cannot trade without price data">No Trade</button>`
+                        }
                     </div>
                 `;
                 grid.appendChild(card);
@@ -545,7 +562,7 @@
             renderStocks(filtered);
         }
 
-                // ---------- WATCHLISTS (PostgreSQL) ----------
+        // ---------- WATCHLISTS (PostgreSQL) ----------
         async function loadWatchlists() {
             if (!state.currentUser) {
                 state.watchlists = [];
@@ -561,7 +578,6 @@
                 console.error('Error loading watchlists:', e);
                 state.watchlists = [];
             }
-            // keep the same list selected if it still exists, otherwise pick the first
             if (!state.watchlists.some(w => w.watchlist_id === state.activeWatchlistId)) {
                 state.activeWatchlistId = state.watchlists.length ? state.watchlists[0].watchlist_id : null;
             }
@@ -647,7 +663,6 @@
         async function toggleWatchlist(ticker) {
             if (!requireLogin()) return;
             try {
-                // first time: make a default list automatically
                 if (!state.activeWatchlistId) {
                     const wl = await apiCall('/api/watchlists', 'POST', { name: 'My Watchlist' });
                     state.activeWatchlistId = wl.watchlist_id;
@@ -693,6 +708,7 @@
             }
 
             filteredWatchlist.forEach(stock => {
+                const hasPrice = stock.price && stock.price > 0;
                 const card = document.createElement('div');
                 card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 flex flex-col justify-between shadow-lg";
                 card.innerHTML = `
@@ -703,8 +719,10 @@
                             <p class="text-xs text-slate-400">${stock.name}</p>
                         </div>
                         <div class="text-right">
-                            <span class="text-lg font-bold text-white">$${stock.price.toFixed(2)}</span>
-                            <p class="text-xs font-semibold text-emerald-400">Live DB</p>
+                            ${hasPrice 
+                                ? `<span class="text-lg font-bold text-white">$${stock.price.toFixed(2)}</span><p class="text-xs font-semibold text-emerald-400">Live DB</p>`
+                                : `<span class="text-xs font-medium text-slate-400 bg-slate-900/60 px-2.5 py-1 rounded-lg border border-slate-700">No price data</span>`
+                            }
                         </div>
                     </div>
                     <div class="mt-5 flex gap-2">
@@ -714,9 +732,10 @@
                         <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all">
                             <i class="fa-solid fa-chart-line"></i>
                         </button>
-                        <button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all">
-                            Trade
-                        </button>
+                        ${hasPrice
+                            ? `<button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all">Trade</button>`
+                            : `<button disabled class="px-4 py-2 bg-slate-700/40 text-slate-500 rounded-xl text-xs font-semibold cursor-not-allowed">No Trade</button>`
+                        }
                     </div>
                 `;
                 container.appendChild(card);
@@ -764,7 +783,6 @@
             openTradeModal();
         }
 
-        // Fill the read-only price box with the closing price from PostgreSQL
         async function updateTradePrice() {
             hideTradeError();
             const ticker = document.getElementById('trade-ticker').value;
@@ -799,7 +817,6 @@
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             
-            // Show loading spinner overlay
             document.getElementById('chart-loading').classList.remove('hidden');
             document.getElementById('chart-modal-title').textContent = `${ticker} - Loading Chart...`;
 
@@ -808,11 +825,8 @@
                 const data = await response.json();
                 
                 const priceArray = data.prices && data.prices[0] && data.prices[0].prices ? data.prices[0].prices : (data.prices || []);
-
-                // Filter out records where close/adj_close are null or undefined
                 const validPrices = priceArray.filter(p => (p.close || p.Close || p.adj_close || p.Adj_Close) != null);
 
-                // Hide loading spinner overlay
                 document.getElementById('chart-loading').classList.add('hidden');
 
                 if (response.ok && validPrices.length > 0) {
@@ -822,7 +836,6 @@
                     currentTicker = ticker;
                     await loadIndicators(ticker);
                     
-                    // Default render ALL
                     filterChartData('ALL');
                 } else {
                     if (myStockChart) {
@@ -852,7 +865,6 @@
         function filterChartData(range) {
             if (!currentStockData.length) return;
 
-            // Highlight active range button
             ['1M', '6M', '1Y', 'ALL'].forEach(r => {
                 const btn = document.getElementById(`btn-${r}`);
                 if (btn) {
@@ -944,7 +956,6 @@
             });
         }
 
-               // ---------- TRANSACTIONS & PORTFOLIO (PostgreSQL) ----------
         async function loadPortfolio() {
             if (!state.currentUser) {
                 state.transactions = [];
@@ -963,7 +974,6 @@
             renderPortfolio();
         }
 
-        // Error box inside the trade form, so the message shows right above Submit
         function showTradeError(message) {
             document.getElementById('trade-error-msg').textContent = message;
             const errorBox = document.getElementById('trade-error');
@@ -1012,7 +1022,7 @@
                 '<i class="fa-solid fa-pen mr-2 text-indigo-400"></i>Edit Transaction';
             document.getElementById('trade-ticker').value = tx.ticker;
             document.getElementById('trade-action').value = tx.action;
-            document.getElementById('trade-ticker').disabled = true;   // only shares and date can change
+            document.getElementById('trade-ticker').disabled = true;
             document.getElementById('trade-action').disabled = true;
             document.getElementById('trade-shares').value = tx.shares;
             document.getElementById('trade-date').value = tx.date;
@@ -1045,7 +1055,6 @@
                 holdingsBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">No active stock holdings found. Submit a BUY trade to get started.</td></tr>`;
             } else {
                 state.holdings.forEach(h => {
-                    // net shares + avg cost from PostgreSQL, current price from MongoDB
                     const stock = mockStocks.find(s => s.ticker === h.ticker);
                     const currentPrice = stock ? stock.price : 0;
                     const costBasis = h.net_shares * h.avg_cost;
@@ -1080,7 +1089,7 @@
             if (state.transactions.length === 0) {
                 txBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">No transactions yet.</td></tr>`;
             }
-            state.transactions.forEach(tx => {   // already newest first from the server
+            state.transactions.forEach(tx => {
                 const totalAmt = tx.shares * tx.price;
                 const row = document.createElement('tr');
                 row.className = "hover:bg-slate-700/30 transition-all";
@@ -1099,6 +1108,7 @@
                 txBody.appendChild(row);
             });
         }
+
         function setAuthMode(mode) {
             state.authMode = mode;
             const title = document.getElementById('auth-title');
@@ -1122,7 +1132,6 @@
             }
         }
 
-               // ---------- AUTH (real login, stored in PostgreSQL users table) ----------
         function setLoggedInUI(username) {
             state.currentUser = username;
             document.getElementById('user-display').innerHTML =
@@ -1149,7 +1158,6 @@
             loadWatchlists();
         }
 
-        // On page load: keep the user signed in after a refresh
         async function checkSession() {
             try {
                 const res = await fetch('/api/auth/me');
@@ -1202,7 +1210,7 @@
             setLoggedOutUI();
             showToast("Successfully signed out", 'info');
         }
-        // ---------- DISCOVER TAB (MongoDB text search + sector stats) ----------
+
         let sectorChart = null;
 
         function quickSearch(term) {
@@ -1262,7 +1270,7 @@
         }
 
         async function loadSectorStats() {
-            if (sectorChart) return; // only load once
+            if (sectorChart) return;
             try {
                 const res = await fetch('http://127.0.0.1:5000/api/sectors/stats');
                 const sectors = await res.json();
