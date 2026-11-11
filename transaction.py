@@ -150,7 +150,22 @@ def create_transaction():
             trade_date = parse_trade_date(data.get("date"))
 
             lock_user(cur, user_id)
-            security_id, price, _ = lookup_price(cur, ticker, trade_date)
+            
+            # Look up security_id and default price date
+            security_id, default_price, _ = lookup_price(cur, ticker, trade_date)
+            
+            # Use user-provided custom price if available, otherwise fallback to default market price
+            raw_price = data.get("price")
+            if raw_price is not None and str(raw_price).strip() != "":
+                try:
+                    price = round(float(raw_price), 2)
+                    if price <= 0:
+                        raise TradeError("Price must be greater than 0.")
+                except (ValueError, TypeError):
+                    raise TradeError("Invalid price format.")
+            else:
+                price = default_price
+
             cur.execute(
                 """INSERT INTO transactions
                        (user_id, security_id, action, shares, transaction_date, price)

@@ -176,6 +176,7 @@
                                 <th class="p-4">Current Price</th>
                                 <th class="p-4">Total Value</th>
                                 <th class="p-4">Unrealized P/L</th>
+                                <th class="p-4 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="holdings-table-body" class="divide-y divide-slate-700 text-sm">
@@ -200,7 +201,6 @@
                                 <th class="p-4">Shares</th>
                                 <th class="p-4">Execution Price</th>
                                 <th class="p-4">Total Amount</th>
-                                <th class="p-4">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="transactions-table-body" class="divide-y divide-slate-700 text-sm">
@@ -299,7 +299,7 @@
     </main>
 
     <!-- Modal: New Transaction -->
-       <div id="trade-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div id="trade-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
         <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-6 shadow-2xl">
             <div class="flex justify-between items-center border-b border-slate-700 pb-4">
                 <h3 id="trade-modal-title" class="font-bold text-lg"><i class="fa-solid fa-right-left mr-2 text-indigo-400"></i>Record Stock Trade</h3>
@@ -308,14 +308,14 @@
             <form onsubmit="handleNewTransaction(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-medium text-slate-300 mb-1">Select Security</label>
-                    <select id="trade-ticker" onchange="updateTradePrice()" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
+                    <select id="trade-ticker" onchange="onTickerOrDateChanged()" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
                         <!-- Populated via JS -->
                     </select>
                 </div>
                 <div class="grid grid-cols-2 gap-4">
                     <div>
                         <label class="block text-xs font-medium text-slate-300 mb-1">Action Type</label>
-                        <select id="trade-action" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-emerald-400 font-semibold">
+                        <select id="trade-action" onchange="onActionChanged()" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-emerald-400 font-semibold">
                             <option value="BUY">BUY</option>
                             <option value="SELL">SELL</option>
                         </select>
@@ -326,13 +326,13 @@
                     </div>
                 </div>
                 <div>
-                    <label class="block text-xs font-medium text-slate-300 mb-1">Execution Price ($) <span class="text-slate-500">· closing price, filled automatically</span></label>
-                    <input type="text" id="trade-price" readonly placeholder="Choose a stock and date" class="w-full px-4 py-2.5 bg-slate-900/60 border border-slate-700 rounded-xl text-sm text-slate-300 cursor-not-allowed">
+                    <label class="block text-xs font-medium text-slate-300 mb-1" id="trade-price-label">Execution Price ($) <span class="text-slate-500">· market close (fixed for BUY)</span></label>
+                    <input type="number" step="0.01" min="0.01" id="trade-price" required readonly placeholder="Loading price..." class="w-full px-4 py-2.5 bg-slate-900/60 border border-slate-700 rounded-xl text-sm text-slate-300 cursor-not-allowed">
                     <p id="trade-price-note" class="text-xs text-slate-500 mt-1"></p>
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-300 mb-1">Transaction Date</label>
-                    <input type="date" id="trade-date" required onchange="updateTradePrice()" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
+                    <input type="date" id="trade-date" required onchange="onTickerOrDateChanged()" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 text-slate-200">
                 </div>
                 <div id="trade-error" class="hidden items-start gap-2 bg-rose-500/10 border border-rose-500/40 text-rose-300 rounded-xl px-4 py-3 text-sm">
                     <i class="fa-solid fa-circle-exclamation mt-0.5"></i>
@@ -343,6 +343,24 @@
                     <button type="submit" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg shadow-indigo-600/30">Submit Trade</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Modal: Trade Confirmation Popup -->
+    <div id="confirm-modal" class="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-sm w-full p-6 space-y-5 shadow-2xl text-center">
+            <div id="confirm-icon-box" class="inline-flex p-3 rounded-2xl text-2xl mb-1">
+                <i id="confirm-icon" class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <h3 id="confirm-title" class="font-bold text-xl text-white">Confirm Trade</h3>
+            <p id="confirm-desc" class="text-sm text-slate-300 leading-relaxed"></p>
+            <div class="bg-slate-900 rounded-xl p-3 text-xs space-y-1.5 text-left border border-slate-700/60" id="confirm-summary">
+                <!-- Summary rows populated dynamically -->
+            </div>
+            <div class="flex space-x-3 pt-2">
+                <button type="button" onclick="closeConfirmModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 py-2.5 rounded-xl text-sm font-medium transition-all text-white">Cancel</button>
+                <button type="button" id="confirm-submit-btn" onclick="executeConfirmedTrade()" class="flex-1 py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg text-white">Confirm &amp; Submit</button>
+            </div>
         </div>
     </div>
 
@@ -386,6 +404,7 @@
         let currentStockData = [];
         let currentTicker = '';
         let currentIndicators = {};
+        let pendingTradePayload = null;
 
         async function loadIndicators(ticker) {
             currentIndicators = {};
@@ -414,7 +433,6 @@
             activeWatchlistId: null,
             transactions: [],
             holdings: [],
-            editingTxId: null,
             currentUser: null,
             authMode: 'login'
         };
@@ -460,14 +478,14 @@
                 console.error('Error loading latest prices:', e);
             }
 
-            // SORT: Put stocks with valid prices (> 0) first, and no price data (0) at the bottom
+            // Priority sorting: valid prices (> 0) first, no price data (0) at the bottom
             mockStocks.sort((a, b) => {
                 const priceA = a.price && a.price > 0 ? a.price : 0;
                 const priceB = b.price && b.price > 0 ? b.price : 0;
                 
-                if (priceA > 0 && priceB === 0) return -1; // A comes first
-                if (priceA === 0 && priceB > 0) return 1;  // B comes first
-                return a.ticker.localeCompare(b.ticker);    // Alphabetical fallback if both have prices or both don't
+                if (priceA > 0 && priceB === 0) return -1;
+                if (priceA === 0 && priceB > 0) return 1;
+                return a.ticker.localeCompare(b.ticker);
             });
 
             renderStocks(mockStocks);
@@ -512,6 +530,9 @@
             stocksToRender.forEach(stock => {
                 const isSaved = state.watchlist.includes(stock.ticker);
                 const hasPrice = stock.price && stock.price > 0;
+                const holding = state.holdings.find(h => h.ticker === stock.ticker);
+                const hasHolding = state.currentUser && holding && holding.net_shares > 0;
+
                 const card = document.createElement('div');
                 card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 hover:border-indigo-500/50 transition-all flex flex-col justify-between shadow-lg";
                 card.innerHTML = `
@@ -531,18 +552,24 @@
                         </div>
                         <div class="mt-4 pt-3 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-400">
                             <span>Sector: <strong class="text-slate-300">${stock.sector}</strong></span>
+                            ${hasHolding ? `<span class="text-indigo-400 font-semibold">Owned: ${holding.net_shares} shares</span>` : ''}
                         </div>
                     </div>
                     <div class="mt-5 flex gap-2">
-                        <button onclick="toggleWatchlist('${stock.ticker}')" class="flex-1 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center ${isSaved ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}">
-                            <i class="fa-solid fa-star mr-1.5"></i>${isSaved ? 'Watchlisted' : 'Add to Watchlist'}
+                        <button onclick="toggleWatchlist('${stock.ticker}')" class="px-3 py-2 rounded-xl text-xs font-semibold transition-all flex items-center justify-center ${isSaved ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}" title="Watchlist">
+                            <i class="fa-solid fa-star"></i>
                         </button>
                         <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all" title="View Chart">
                             <i class="fa-solid fa-chart-line"></i>
                         </button>
                         ${hasPrice
-                            ? `<button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all"><i class="fa-solid fa-plus"></i> Trade</button>`
-                            : `<button disabled class="px-3 py-2 bg-slate-700/40 text-slate-500 rounded-xl text-xs font-semibold cursor-not-allowed" title="Cannot trade without price data">No Trade</button>`
+                            ? (!state.currentUser
+                                ? `<button onclick="switchTab('auth')" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all flex-1" title="Sign in to trade"><i class="fa-solid fa-user mr-1"></i>Sign in</button>`
+                                : `<div class="flex gap-1.5 flex-1 justify-end">
+                                       <button onclick="quickBuy('${stock.ticker}')" class="px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-semibold transition-all flex-1 flex items-center justify-center"><i class="fa-solid fa-plus mr-1"></i>Buy</button>
+                                       ${hasHolding ? `<button onclick="quickSell('${stock.ticker}', ${holding.net_shares})" class="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-semibold transition-all flex-1 flex items-center justify-center" title="Sell shares"><i class="fa-solid fa-minus mr-1"></i>Sell</button>` : ''}
+                                   </div>`)
+                            : `<button disabled class="px-3 py-2 bg-slate-700/40 text-slate-500 rounded-xl text-xs font-semibold cursor-not-allowed flex-1">No Trade</button>`
                         }
                     </div>
                 `;
@@ -709,6 +736,9 @@
 
             filteredWatchlist.forEach(stock => {
                 const hasPrice = stock.price && stock.price > 0;
+                const holding = state.holdings.find(h => h.ticker === stock.ticker);
+                const hasHolding = state.currentUser && holding && holding.net_shares > 0;
+
                 const card = document.createElement('div');
                 card.className = "bg-slate-800 p-5 rounded-2xl border border-slate-700 flex flex-col justify-between shadow-lg";
                 card.innerHTML = `
@@ -725,16 +755,25 @@
                             }
                         </div>
                     </div>
+                    <div class="mt-4 pt-3 border-t border-slate-700/60 flex items-center justify-between text-xs text-slate-400">
+                        <span>Sector: <strong class="text-slate-300">${stock.sector}</strong></span>
+                        ${hasHolding ? `<span class="text-indigo-400 font-semibold">Owned: ${holding.net_shares} shares</span>` : ''}
+                    </div>
                     <div class="mt-5 flex gap-2">
-                        <button onclick="toggleWatchlist('${stock.ticker}')" class="flex-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 py-2 rounded-xl text-xs font-semibold transition-all">
-                            <i class="fa-solid fa-trash-can mr-1.5"></i>Remove
+                        <button onclick="toggleWatchlist('${stock.ticker}')" class="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-semibold transition-all" title="Remove">
+                            <i class="fa-solid fa-trash-can"></i>
                         </button>
-                        <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all">
+                        <button onclick="openChartModal('${stock.ticker}')" class="px-3 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-xl text-xs font-semibold transition-all" title="View Chart">
                             <i class="fa-solid fa-chart-line"></i>
                         </button>
                         ${hasPrice
-                            ? `<button onclick="quickTrade('${stock.ticker}', ${stock.price})" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all">Trade</button>`
-                            : `<button disabled class="px-4 py-2 bg-slate-700/40 text-slate-500 rounded-xl text-xs font-semibold cursor-not-allowed">No Trade</button>`
+                            ? (!state.currentUser
+                                ? `<button onclick="switchTab('auth')" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-semibold transition-all flex-1">Sign in</button>`
+                                : `<div class="flex gap-1.5 flex-1 justify-end">
+                                       <button onclick="quickBuy('${stock.ticker}')" class="px-3 py-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-semibold transition-all flex-1 flex items-center justify-center"><i class="fa-solid fa-plus mr-1"></i>Buy</button>
+                                       ${hasHolding ? `<button onclick="quickSell('${stock.ticker}', ${holding.net_shares})" class="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-semibold transition-all flex-1 flex items-center justify-center" title="Sell shares"><i class="fa-solid fa-minus mr-1"></i>Sell</button>` : ''}
+                                   </div>`)
+                            : `<button disabled class="px-3 py-2 bg-slate-700/40 text-slate-500 rounded-xl text-xs font-semibold cursor-not-allowed flex-1">No Trade</button>`
                         }
                     </div>
                 `;
@@ -746,41 +785,143 @@
             document.getElementById('watchlist-badge').textContent = state.watchlist.length;
         }
 
-        function populateTradeDropdown() {
+        function populateTradeDropdown(onlyHoldings = false) {
             const select = document.getElementById('trade-ticker');
             select.innerHTML = '';
-            mockStocks.forEach(stock => {
+            
+            let listToPopulate = mockStocks;
+            if (onlyHoldings) {
+                const heldTickers = state.holdings.map(h => h.ticker);
+                listToPopulate = mockStocks.filter(s => heldTickers.includes(s.ticker));
+            }
+
+            listToPopulate.forEach(stock => {
                 const opt = document.createElement('option');
                 opt.value = stock.ticker;
                 opt.textContent = `${stock.ticker} - ${stock.name} ($${stock.price.toFixed(2)})`;
                 select.appendChild(opt);
             });
         }
+        
         function openTradeModal() {
             if (!state.currentUser) {
                 showToast('Please sign in to record trades', 'warning');
                 switchTab('auth');
                 return;
             }
-            state.editingTxId = null;
             hideTradeError();
             document.getElementById('trade-modal-title').innerHTML =
                 '<i class="fa-solid fa-right-left mr-2 text-indigo-400"></i>Record Stock Trade';
+            
+            const action = document.getElementById('trade-action').value;
+            populateTradeDropdown(action === 'SELL');
             document.getElementById('trade-ticker').disabled = false;
-            document.getElementById('trade-action').disabled = false;
+            
+            const actionSelect = document.getElementById('trade-action');
+            actionSelect.disabled = false;
+
+            const sharesInput = document.getElementById('trade-shares');
+            sharesInput.removeAttribute('max');
+            sharesInput.value = 10;
+
             document.getElementById('trade-modal').classList.remove('hidden');
             document.getElementById('trade-modal').classList.add('flex');
+            updatePriceFieldsState();
             updateTradePrice();
         }
+
         function closeTradeModal() {
             document.getElementById('trade-modal').classList.remove('flex');
             document.getElementById('trade-modal').classList.add('hidden');
-            state.editingTxId = null;
         }
 
-        function quickTrade(ticker, price) {
-            document.getElementById('trade-ticker').value = ticker;
+        function quickBuy(ticker) {
             openTradeModal();
+            const actionSelect = document.getElementById('trade-action');
+            actionSelect.value = 'BUY';
+            actionSelect.disabled = false;
+
+            populateTradeDropdown(false);
+            document.getElementById('trade-ticker').value = ticker;
+            document.getElementById('trade-ticker').disabled = false;
+
+            const sharesInput = document.getElementById('trade-shares');
+            sharesInput.removeAttribute('max');
+            sharesInput.value = 10;
+
+            updatePriceFieldsState();
+            updateTradePrice();
+        }
+
+        function quickSell(ticker, availableShares) {
+            openTradeModal();
+            const actionSelect = document.getElementById('trade-action');
+            actionSelect.value = 'SELL';
+            actionSelect.disabled = false;
+
+            populateTradeDropdown(true);
+            document.getElementById('trade-ticker').value = ticker;
+            document.getElementById('trade-ticker').disabled = false;
+
+            const sharesInput = document.getElementById('trade-shares');
+            sharesInput.value = availableShares;
+            sharesInput.max = availableShares;
+
+            updatePriceFieldsState();
+            updateTradePrice();
+        }
+
+        function onActionChanged() {
+            const action = document.getElementById('trade-action').value;
+            const sharesInput = document.getElementById('trade-shares');
+            
+            populateTradeDropdown(action === 'SELL');
+
+            if (action === 'BUY') {
+                sharesInput.removeAttribute('max');
+            } else {
+                const ticker = document.getElementById('trade-ticker').value;
+                const holding = state.holdings.find(h => h.ticker === ticker);
+                if (holding) {
+                    sharesInput.max = holding.net_shares;
+                    if (parseInt(sharesInput.value) > holding.net_shares) {
+                        sharesInput.value = holding.net_shares;
+                    }
+                }
+            }
+            updatePriceFieldsState();
+            updateTradePrice();
+        }
+
+        function updatePriceFieldsState() {
+            const action = document.getElementById('trade-action').value;
+            const priceEl = document.getElementById('trade-price');
+            const priceLabel = document.getElementById('trade-price-label');
+
+            if (action === 'BUY') {
+                priceEl.readOnly = true;
+                priceEl.classList.add('bg-slate-900/60', 'cursor-not-allowed');
+                priceEl.classList.remove('bg-slate-900');
+                priceLabel.innerHTML = 'Execution Price ($) <span class="text-slate-500">· fixed market close for BUY</span>';
+            } else {
+                priceEl.readOnly = false;
+                priceEl.classList.remove('bg-slate-900/60', 'cursor-not-allowed');
+                priceEl.classList.add('bg-slate-900');
+                priceLabel.innerHTML = 'Execution Price ($) <span class="text-rose-400 font-semibold">· editable for SELL</span>';
+            }
+        }
+
+        async function onTickerOrDateChanged() {
+            const ticker = document.getElementById('trade-ticker').value;
+            const action = document.getElementById('trade-action').value;
+            if (action === 'SELL') {
+                const holding = state.holdings.find(h => h.ticker === ticker);
+                const sharesInput = document.getElementById('trade-shares');
+                if (holding) {
+                    sharesInput.max = holding.net_shares;
+                }
+            }
+            await updateTradePrice();
         }
 
         async function updateTradePrice() {
@@ -789,7 +930,10 @@
             const date = document.getElementById('trade-date').value;
             const priceEl = document.getElementById('trade-price');
             const noteEl = document.getElementById('trade-price-note');
+            const action = document.getElementById('trade-action').value;
+
             if (!ticker || !date) return;
+            
             priceEl.value = 'Loading...';
             noteEl.textContent = '';
             try {
@@ -802,10 +946,16 @@
                     return;
                 }
                 priceEl.value = data.price.toFixed(2);
-                noteEl.textContent = data.price_date === date
-                    ? `Closing price on ${data.price_date}`
-                    : `No trading on ${date}; using the last close on ${data.price_date}`;
-                noteEl.className = 'text-xs text-slate-500 mt-1';
+                if (action === 'BUY') {
+                    noteEl.textContent = data.price_date === date
+                        ? `Fixed market close on ${data.price_date}`
+                        : `No trading on ${date}; fixed close on ${data.price_date}`;
+                } else {
+                    noteEl.textContent = data.price_date === date
+                        ? `Market close on ${data.price_date} (You can edit this price)`
+                        : `No trading on ${date}; close on ${data.price_date} (You can edit this price)`;
+                }
+                noteEl.className = 'text-xs text-slate-400 mt-1';
             } catch (e) {
                 priceEl.value = '';
                 noteEl.textContent = 'Could not load price.';
@@ -990,56 +1140,98 @@
         async function handleNewTransaction(e) {
             e.preventDefault();
             hideTradeError();
-            const ticker = document.getElementById('trade-ticker').value;
+            
+            const tickerSelect = document.getElementById('trade-ticker');
+            const wasDisabled = tickerSelect.disabled;
+            tickerSelect.disabled = false;
+            const ticker = tickerSelect.value;
+            if (wasDisabled) tickerSelect.disabled = true;
+
             const action = document.getElementById('trade-action').value;
             const shares = parseInt(document.getElementById('trade-shares').value);
+            const price = parseFloat(document.getElementById('trade-price').value);
             const date = document.getElementById('trade-date').value;
-            const editing = state.editingTxId;
 
-            const res = await fetch(editing ? `/api/transactions/${editing}` : '/api/transactions', {
-                method: editing ? 'PUT' : 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ticker, action, shares, date })
-            });
-            const data = await res.json();
-            if (!res.ok) {
-                showTradeError(data.error || 'Trade failed');
-                return;
-            }
+            pendingTradePayload = {
+                ticker,
+                action,
+                shares,
+                date,
+                price: action === 'SELL' ? price : undefined
+            };
+
             closeTradeModal();
-            await loadPortfolio();
-            showToast(editing
-                ? `Updated transaction: ${shares} shares at $${data.price.toFixed(2)}`
-                : `Recorded ${action} of ${shares} ${ticker} at $${data.price.toFixed(2)}`, 'success');
+            showConfirmModal(pendingTradePayload, price);
         }
 
-        function editTransaction(txId) {
-            const tx = state.transactions.find(t => t.transaction_id === txId);
-            if (!tx) return;
-            openTradeModal();
-            state.editingTxId = txId;
-            document.getElementById('trade-modal-title').innerHTML =
-                '<i class="fa-solid fa-pen mr-2 text-indigo-400"></i>Edit Transaction';
-            document.getElementById('trade-ticker').value = tx.ticker;
-            document.getElementById('trade-action').value = tx.action;
-            document.getElementById('trade-ticker').disabled = true;
-            document.getElementById('trade-action').disabled = true;
-            document.getElementById('trade-shares').value = tx.shares;
-            document.getElementById('trade-date').value = tx.date;
-            updateTradePrice();
-        }
+        function showConfirmModal(payload, unitPrice) {
+            const modal = document.getElementById('confirm-modal');
+            const titleEl = document.getElementById('confirm-title');
+            const descEl = document.getElementById('confirm-desc');
+            const iconBox = document.getElementById('confirm-icon-box');
+            const iconEl = document.getElementById('confirm-icon');
+            const summaryEl = document.getElementById('confirm-summary');
+            const submitBtn = document.getElementById('confirm-submit-btn');
 
-        async function deleteTransaction(txId) {
-            const tx = state.transactions.find(t => t.transaction_id === txId);
-            if (!tx || !confirm(`Delete ${tx.action} ${tx.shares} ${tx.ticker} on ${tx.date}?`)) return;
-            const res = await fetch(`/api/transactions/${txId}`, { method: 'DELETE' });
-            const data = await res.json();
-            if (!res.ok) {
-                showToast(data.error || 'Delete failed', 'warning');
-                return;
+            const isBuy = payload.action === 'BUY';
+            const totalAmt = payload.shares * unitPrice;
+
+            titleEl.textContent = isBuy ? 'Confirm Buy Order' : 'Confirm Sell Order';
+            descEl.textContent = isBuy 
+                ? `You are about to purchase ${payload.shares} shares of ${payload.ticker}.` 
+                : `You are about to sell ${payload.shares} shares of ${payload.ticker}.`;
+
+            if (isBuy) {
+                iconBox.className = "inline-flex p-3 rounded-2xl text-2xl mb-1 bg-emerald-500/20 text-emerald-400";
+                iconEl.className = "fa-solid fa-arrow-trend-up";
+                submitBtn.className = "flex-1 py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30";
+            } else {
+                iconBox.className = "inline-flex p-3 rounded-2xl text-2xl mb-1 bg-rose-500/20 text-rose-400";
+                iconEl.className = "fa-solid fa-arrow-trend-down";
+                submitBtn.className = "flex-1 py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/30";
             }
-            await loadPortfolio();
-            showToast('Transaction deleted', 'info');
+
+            summaryEl.innerHTML = `
+                <div class="flex justify-between"><span class="text-slate-400">Action:</span> <strong class="${isBuy ? 'text-emerald-400' : 'text-rose-400'}">${payload.action}</strong></div>
+                <div class="flex justify-between"><span class="text-slate-400">Ticker:</span> <strong class="text-white">${payload.ticker}</strong></div>
+                <div class="flex justify-between"><span class="text-slate-400">Shares:</span> <strong class="text-white">${payload.shares}</strong></div>
+                <div class="flex justify-between"><span class="text-slate-400">Price / Share:</span> <strong class="text-white">$${unitPrice.toFixed(2)}</strong></div>
+                <div class="flex justify-between"><span class="text-slate-400">Date:</span> <strong class="text-white">${payload.date}</strong></div>
+                <div class="flex justify-between pt-1 border-t border-slate-700"><span class="text-slate-300 font-semibold">Total Amount:</span> <strong class="text-indigo-400">$${totalAmt.toFixed(2)}</strong></div>
+            `;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('flex');
+            modal.classList.add('hidden');
+            pendingTradePayload = null;
+        }
+
+        async function executeConfirmedTrade() {
+            if (!pendingTradePayload) return;
+            const payload = pendingTradePayload;
+            closeConfirmModal();
+
+            try {
+                const res = await fetch('/api/transactions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    showToast(data.error || 'Trade failed', 'warning');
+                    return;
+                }
+                await loadPortfolio();
+                showToast(`Recorded ${payload.action} of ${payload.shares} ${payload.ticker} at $${data.price.toFixed(2)}`, 'success');
+            } catch (err) {
+                showToast('Trade execution failed', 'warning');
+            }
         }
 
         function renderPortfolio() {
@@ -1050,9 +1242,9 @@
             holdingsBody.innerHTML = '';
 
             if (!state.currentUser) {
-                holdingsBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">Sign in to see your holdings.</td></tr>`;
+                holdingsBody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-500">Sign in to see your holdings.</td></tr>`;
             } else if (state.holdings.length === 0) {
-                holdingsBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">No active stock holdings found. Submit a BUY trade to get started.</td></tr>`;
+                holdingsBody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-500">No active stock holdings found. Submit a BUY trade to get started.</td></tr>`;
             } else {
                 state.holdings.forEach(h => {
                     const stock = mockStocks.find(s => s.ticker === h.ticker);
@@ -1074,6 +1266,14 @@
                         <td class="p-4">$${currentPrice.toFixed(2)}</td>
                         <td class="p-4 font-semibold text-white">$${marketVal.toFixed(2)}</td>
                         <td class="p-4 font-semibold ${unrealizedPL >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${unrealizedPL >= 0 ? '+' : '-'}$${Math.abs(unrealizedPL).toFixed(2)}</td>
+                        <td class="p-4 text-right space-x-1">
+                            <button onclick="quickBuy('${h.ticker}')" class="px-3 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-xl text-xs font-semibold transition-all">
+                                <i class="fa-solid fa-plus mr-1"></i>Buy
+                            </button>
+                            <button onclick="quickSell('${h.ticker}', ${h.net_shares})" class="px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-xs font-semibold transition-all">
+                                <i class="fa-solid fa-minus mr-1"></i>Sell
+                            </button>
+                        </td>
                     `;
                     holdingsBody.appendChild(row);
                 });
@@ -1087,7 +1287,7 @@
             const txBody = document.getElementById('transactions-table-body');
             txBody.innerHTML = '';
             if (state.transactions.length === 0) {
-                txBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">No transactions yet.</td></tr>`;
+                txBody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-500">No transactions yet.</td></tr>`;
             }
             state.transactions.forEach(tx => {
                 const totalAmt = tx.shares * tx.price;
@@ -1100,13 +1300,13 @@
                     <td class="p-4">${tx.shares}</td>
                     <td class="p-4">$${tx.price.toFixed(2)}</td>
                     <td class="p-4 font-semibold">$${totalAmt.toFixed(2)}</td>
-                    <td class="p-4 space-x-3 whitespace-nowrap">
-                        <button onclick="editTransaction(${tx.transaction_id})" class="text-slate-400 hover:text-indigo-400" title="Edit"><i class="fa-solid fa-pen"></i></button>
-                        <button onclick="deleteTransaction(${tx.transaction_id})" class="text-slate-400 hover:text-rose-400" title="Delete"><i class="fa-solid fa-trash"></i></button>
-                    </td>
                 `;
                 txBody.appendChild(row);
             });
+
+            // Re-render stocks and watchlists to update button states
+            renderStocks(mockStocks);
+            renderWatchlist();
         }
 
         function setAuthMode(mode) {
