@@ -1,34 +1,71 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" class="h-full">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Account{% endblock %} · US Stock Watchlist</title>
-  <style>
-    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:#f4f6f9; margin:0; color:#1f2937; }
-    .card { max-width:400px; margin:60px auto; background:#fff; padding:32px; border-radius:12px; box-shadow:0 2px 12px rgba(0,0,0,.08); }
-    h1 { font-size:1.5rem; margin:0 0 20px; }
-    h2 { font-size:1.1rem; margin:28px 0 12px; }
-    label { display:block; font-size:.9rem; margin:12px 0 4px; font-weight:600; }
-    input { width:100%; box-sizing:border-box; padding:10px; border:1px solid #d1d5db; border-radius:8px; font-size:1rem; }
-    button { width:100%; margin-top:20px; padding:11px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-size:1rem; cursor:pointer; }
-    button.danger { background:#dc2626; }
-    .flash { padding:10px 12px; border-radius:8px; margin-bottom:12px; font-size:.9rem; }
-    .flash.error { background:#fee2e2; color:#991b1b; }
-    .flash.success { background:#dcfce7; color:#166534; }
-    .muted { color:#6b7280; font-size:.9rem; margin-top:16px; text-align:center; }
-    a { color:#2563eb; }
-    hr { border:0; border-top:1px solid #e5e7eb; margin:28px 0; }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Account{% endblock %} · US Stock Watchlist</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
 </head>
-<body>
-  <div class="card">
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, msg in messages %}
-        <div class="flash {{ category }}">{{ msg }}</div>
-      {% endfor %}
-    {% endwith %}
-    {% block content %}{% endblock %}
-  </div>
+<body class="h-full bg-slate-900 text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-slate-800/80 backdrop-blur border-b border-slate-700 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-indigo-600 p-2 rounded-xl text-white shadow-lg shadow-indigo-500/30">
+                    <i class="fa-solid fa-chart-line text-lg"></i>
+                </div>
+                <span class="font-bold text-lg tracking-tight bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">US Stock Watchlist</span>
+            </div>
+            <a href="{{ url_for('index') }}" class="text-sm font-medium text-slate-300 hover:text-indigo-400 transition-colors flex items-center">
+                <i class="fa-solid fa-arrow-left mr-2"></i>Back to Watchlist
+            </a>
+        </div>
+    </header>
+
+    <!-- Flash Messages -->
+    <div class="max-w-xl mx-auto w-full px-4 mt-6">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="space-y-3">
+              {% for category, msg in messages %}
+                <div class="p-4 rounded-xl text-sm font-medium border flex items-center {{ 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' if category == 'success' else 'bg-rose-500/10 border-rose-500/20 text-rose-400' }}">
+                  <i class="fa-solid {{ 'fa-circle-check' if category == 'success' else 'fa-circle-exclamation' }} mr-3 text-base"></i>
+                  <span>{{ msg }}</span>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+    </div>
+
+    <!-- Main Content Card -->
+    <main class="flex-1 max-w-xl w-full mx-auto px-4 py-8">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl shadow-xl p-8">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="py-6 text-center text-xs text-slate-500 border-t border-slate-800">
+        US Stock Watchlist & Portfolio Management System
+    </footer>
+
 </body>
 </html>

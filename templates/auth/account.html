@@ -1,31 +1,68 @@
 {% extends "auth/_base.html" %}
-{% block title %}My account{% endblock %}
+{% block title %}My Account{% endblock %}
 {% block content %}
-<h1>My account</h1>
-<p><strong>Username:</strong> {{ user.username }}<br>
-   <strong>Email:</strong> {{ user.email }}<br>
-   <strong>Member since:</strong> {{ user.created_at.strftime('%d %b %Y') if user.created_at else '-' }}</p>
+<div class="flex items-center justify-between mb-6 pb-4 border-b border-slate-700">
+    <div class="flex items-center space-x-3">
+        <div class="w-12 h-12 rounded-full bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 font-bold text-lg">
+            {{ user.username[0]|upper }}
+        </div>
+        <div>
+            <h1 class="text-xl font-bold text-slate-100">Account Profile</h1>
+            <p class="text-xs text-slate-400">Manage your credentials and security settings</p>
+        </div>
+    </div>
+</div>
 
-<h2>Update details</h2>
-<form method="post" action="{{ url_for('auth.update_account') }}">
-  <label for="email">New email (leave blank to keep)</label>
-  <input id="email" name="email" type="email">
-  <label for="new_password">New password (leave blank to keep)</label>
-  <input id="new_password" name="new_password" type="password" minlength="8">
-  <label for="current_password">Current password (required)</label>
-  <input id="current_password" name="current_password" type="password" required>
-  <button type="submit">Save changes</button>
+<div class="space-y-4 mb-8 bg-slate-900/50 p-4 rounded-xl border border-slate-700/50">
+    <div class="flex justify-between text-sm">
+        <span class="text-slate-400">Username</span>
+        <span class="font-semibold text-slate-200">{{ user.username }}</span>
+    </div>
+    <div class="flex justify-between text-sm">
+        <span class="text-slate-400">Email</span>
+        <span class="font-semibold text-slate-200">{{ user.email }}</span>
+    </div>
+    <div class="flex justify-between text-sm">
+        <span class="text-slate-400">Member Since</span>
+        <span class="font-semibold text-slate-200">{{ user.created_at.strftime('%d %b %Y') if user.created_at else '-' }}</span>
+    </div>
+</div>
+
+<h2 class="text-base font-bold text-slate-200 mb-4 flex items-center">
+    <i class="fa-solid fa-pen-to-square text-indigo-400 mr-2"></i>Update Account Details
+</h2>
+<form method="post" action="{{ url_for('auth.update_account') }}" class="space-y-4">
+    <div>
+        <label for="email" class="block text-xs font-medium text-slate-300 mb-1">New Email (leave blank to keep)</label>
+        <input id="email" name="email" type="email" placeholder="newemail@example.com" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-indigo-500">
+    </div>
+    <div>
+        <label for="new_password" class="block text-xs font-medium text-slate-300 mb-1">New Password (leave blank to keep)</label>
+        <input id="new_password" name="new_password" type="password" minlength="8" placeholder="At least 8 characters" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-indigo-500">
+    </div>
+    <div>
+        <label for="current_password" class="block text-xs font-medium text-slate-300 mb-1">Current Password (required to save changes)</label>
+        <input id="current_password" name="current_password" type="password" required placeholder="••••••••" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-indigo-500">
+    </div>
+    <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-indigo-600/30 text-sm">Save Changes</button>
 </form>
 
-<hr>
-<h2>Delete account</h2>
-<p class="muted" style="text-align:left">This also deletes your watchlists and transactions. It cannot be undone.</p>
-<form method="post" action="{{ url_for('auth.delete_account') }}"
-      onsubmit="return confirm('Delete your account permanently?');">
-  <label for="del_password">Password</label>
-  <input id="del_password" name="password" type="password" required>
-  <button type="submit" class="danger">Delete my account</button>
-</form>
+<div class="mt-10 pt-6 border-t border-slate-700">
+    <h2 class="text-base font-bold text-rose-400 mb-2 flex items-center">
+        <i class="fa-solid fa-triangle-exclamation mr-2"></i>Delete Account
+    </h2>
+    <p class="text-xs text-slate-400 mb-4">This action is permanent and will delete all your watchlists and trades. It cannot be undone.</p>
+    <form method="post" action="{{ url_for('auth.delete_account') }}" onsubmit="return confirm('Delete your account permanently? This cannot be undone.');" class="space-y-4">
+        <div>
+            <label for="del_password" class="block text-xs font-medium text-slate-300 mb-1">Confirm Password</label>
+            <input id="del_password" name="password" type="password" required placeholder="••••••••" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-indigo-500">
+        </div>
+        <button type="submit" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-medium py-3 rounded-xl transition-all shadow-lg shadow-rose-600/30 text-sm">Delete My Account</button>
+    </form>
+</div>
 
-<p class="muted"><a href="{{ url_for('index') }}">Back to home</a> · <a href="{{ url_for('auth.logout') }}">Log out</a></p>
+<div class="mt-8 pt-4 border-t border-slate-700/50 flex justify-between items-center text-xs text-slate-400">
+    <a href="{{ url_for('index') }}" class="hover:text-indigo-400 transition-colors"><i class="fa-solid fa-house mr-1"></i>Back to Home</a>
+    <a href="{{ url_for('auth.logout') }}" class="text-rose-400 hover:underline"><i class="fa-solid fa-right-from-bracket mr-1"></i>Log Out</a>
+</div>
 {% endblock %}

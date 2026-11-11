@@ -39,7 +39,7 @@
             <nav class="hidden md:flex space-x-1">
                 <button onclick="switchTab('search')" id="nav-search" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-indigo-400 bg-indigo-500/10"><i class="fa-solid fa-magnifying-glass mr-2"></i>Stock Search</button>
                 <button onclick="switchTab('watchlist')" id="nav-watchlist" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-star mr-2"></i>Watchlist <span id="watchlist-badge" class="ml-1 px-1.5 py-0.5 text-xs bg-indigo-600 text-white rounded-full">0</span></button>
-                <button onclick="switchTab('portfolio')" id="nav-portfolio" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-wallet mr-2"></i>Portfolio & Trades</button>
+                <button onclick="switchTab('portfolio')" id="nav-portfolio" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 hidden"><i class="fa-solid fa-wallet mr-2"></i>Portfolio & Trades</button>
                 <button onclick="switchTab('discover')" id="nav-discover" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-compass mr-2"></i>Discover</button>
             </nav>
             <!-- User Status / Auth Button -->
@@ -54,7 +54,7 @@
         <div class="md:hidden flex justify-around bg-slate-800 border-t border-slate-700 py-2">
             <button onclick="switchTab('search')" id="m-nav-search" class="m-nav-btn text-indigo-400 text-xs flex flex-col items-center"><i class="fa-solid fa-magnifying-glass text-base mb-1"></i>Search</button>
             <button onclick="switchTab('watchlist')" id="m-nav-watchlist" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-star text-base mb-1"></i>Watchlist</button>
-            <button onclick="switchTab('portfolio')" id="m-nav-portfolio" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-wallet text-base mb-1"></i>Portfolio</button>
+            <button onclick="switchTab('portfolio')" id="m-nav-portfolio" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center hidden"><i class="fa-solid fa-wallet text-base mb-1"></i>Portfolio</button>
             <button onclick="switchTab('discover')" id="m-nav-discover" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-compass text-base mb-1"></i>Discover</button>
             <button onclick="switchTab('auth')" id="m-nav-auth" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-user text-base mb-1"></i>Account</button>
         </div>
@@ -464,6 +464,11 @@
         }
 
         function switchTab(tabId) {
+            if (tabId === 'portfolio' && !state.currentUser) {
+                switchTab('auth');
+                showToast('Please sign in to view portfolio & trades', 'warning');
+                return;
+            }
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.getElementById(`tab-${tabId}`).classList.remove('hidden');
             if (tabId === 'discover') loadSectorStats();
@@ -1124,6 +1129,8 @@
                 `Hi, ${username} · <a href="/account" class="text-indigo-400 hover:underline">My account</a>`;
             document.getElementById('auth-btn-text').textContent = "Sign Out";
             document.getElementById('nav-auth').setAttribute('onclick', 'handleSignOut()');
+            document.getElementById('nav-portfolio').classList.remove('hidden');
+            document.getElementById('m-nav-portfolio').classList.remove('hidden');
             loadPortfolio();
             loadWatchlists();
         }
@@ -1133,6 +1140,11 @@
             document.getElementById('user-display').textContent = "Guest Mode";
             document.getElementById('auth-btn-text').textContent = "Sign In";
             document.getElementById('nav-auth').setAttribute('onclick', "switchTab('auth')");
+            document.getElementById('nav-portfolio').classList.add('hidden');
+            document.getElementById('m-nav-portfolio').classList.add('hidden');
+            if (state.currentTab === 'portfolio') {
+                switchTab('search');
+            }
             loadPortfolio();
             loadWatchlists();
         }
