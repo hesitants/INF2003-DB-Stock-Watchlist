@@ -40,6 +40,7 @@
                 <button onclick="switchTab('search')" id="nav-search" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-indigo-400 bg-indigo-500/10"><i class="fa-solid fa-magnifying-glass mr-2"></i>Stock Search</button>
                 <button onclick="switchTab('watchlist')" id="nav-watchlist" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-star mr-2"></i>Watchlist <span id="watchlist-badge" class="ml-1 px-1.5 py-0.5 text-xs bg-indigo-600 text-white rounded-full">0</span></button>
                 <button onclick="switchTab('portfolio')" id="nav-portfolio" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 hidden"><i class="fa-solid fa-wallet mr-2"></i>Portfolio & Trades</button>
+                <button onclick="switchTab('journal')" id="nav-journal" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50 hidden"><i class="fa-solid fa-book mr-2"></i>Journal</button>
                 <button onclick="switchTab('discover')" id="nav-discover" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"><i class="fa-solid fa-compass mr-2"></i>Discover</button>
             </nav>
             <!-- User Status / Auth Button -->
@@ -55,6 +56,7 @@
             <button onclick="switchTab('search')" id="m-nav-search" class="m-nav-btn text-indigo-400 text-xs flex flex-col items-center"><i class="fa-solid fa-magnifying-glass text-base mb-1"></i>Search</button>
             <button onclick="switchTab('watchlist')" id="m-nav-watchlist" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-star text-base mb-1"></i>Watchlist</button>
             <button onclick="switchTab('portfolio')" id="m-nav-portfolio" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center hidden"><i class="fa-solid fa-wallet text-base mb-1"></i>Portfolio</button>
+            <button onclick="switchTab('journal')" id="m-nav-journal" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center hidden"><i class="fa-solid fa-book text-base mb-1"></i>Journal</button>
             <button onclick="switchTab('discover')" id="m-nav-discover" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-compass text-base mb-1"></i>Discover</button>
             <button onclick="switchTab('auth')" id="m-nav-auth" class="m-nav-btn text-slate-400 text-xs flex flex-col items-center"><i class="fa-solid fa-user text-base mb-1"></i>Account</button>
         </div>
@@ -146,7 +148,7 @@
                 <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-lg">
                     <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Profit / Loss ($)</p>
                     <h3 id="port-total-pl" class="text-3xl font-extrabold text-emerald-400 mt-2">+$0.00</h3>
-                    <p class="text-xs text-slate-400 mt-1">Based on current market price</p>
+                    <p id="port-pl-breakdown" class="text-xs text-slate-400 mt-1">Unrealised $0.00 · Realised $0.00</p>
                 </div>
                 <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 shadow-lg flex flex-col justify-between">
                     <div>
@@ -180,6 +182,31 @@
                             </tr>
                         </thead>
                         <tbody id="holdings-table-body" class="divide-y divide-slate-700 text-sm">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Portfolio by Sector (PostgreSQL nested query) -->
+            <div class="bg-slate-800 rounded-2xl border border-slate-700 overflow-hidden shadow-xl">
+                <div class="px-6 py-4 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+                    <h3 class="font-bold text-lg"><i class="fa-solid fa-chart-pie mr-2 text-indigo-400"></i>Portfolio by Sector</h3>
+                    <span class="text-xs text-slate-400">PostgreSQL nested query</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400 text-xs font-semibold uppercase bg-slate-900/50">
+                                <th class="p-4">Sector</th>
+                                <th class="p-4">Stocks</th>
+                                <th class="p-4">Market Value</th>
+                                <th class="p-4">Cost Basis</th>
+                                <th class="p-4">Unrealized P/L</th>
+                                <th class="p-4">Weight</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sector-breakdown-body" class="divide-y divide-slate-700 text-sm">
                             <!-- Populated via JS -->
                         </tbody>
                     </table>
@@ -256,6 +283,24 @@
                     </table>
                 </div>
             </div>
+        </section>
+
+        <!-- TAB: JOURNAL (stock notes stored in MongoDB) -->
+        <section id="tab-journal" class="tab-content hidden space-y-6">
+            <div class="bg-gradient-to-r from-amber-900/30 via-slate-800 to-slate-800 p-6 sm:p-8 rounded-2xl border border-amber-500/20 shadow-xl flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">Investment Journal</h1>
+                    <p class="text-slate-400 text-sm sm:text-base">Write down why you like (or don't like) a stock, tag it, set a target price, and check back later. Each note is a flexible MongoDB document.</p>
+                </div>
+                <button onclick="openNoteModal()" class="shrink-0 bg-amber-600 hover:bg-amber-500 text-white px-5 py-3 rounded-xl text-sm font-medium transition-all"><i class="fa-solid fa-pen-to-square mr-2"></i>New Note</button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 sm:items-center">
+                <input type="text" id="notes-ticker-filter" oninput="renderNotes()" placeholder="Filter by ticker..." class="sm:w-48 px-4 py-2.5 bg-slate-900/80 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-amber-500 text-slate-100 placeholder-slate-500">
+                <div id="notes-tag-chips" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div id="notes-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
         </section>
 
         <!-- TAB 4: AUTHENTICATION / LOGIN & REGISTER -->
@@ -341,6 +386,57 @@
                 <div class="flex space-x-3 pt-2">
                     <button type="button" onclick="closeTradeModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 py-2.5 rounded-xl text-sm font-medium transition-all">Cancel</button>
                     <button type="submit" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white py-2.5 rounded-xl text-sm font-medium transition-all shadow-lg shadow-indigo-600/30">Submit Trade</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: Create / Edit Stock Note (MongoDB) -->
+    <div id="note-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center pb-4 border-b border-slate-700 mb-4">
+                <h3 id="note-modal-title" class="font-bold text-lg"><i class="fa-solid fa-pen-to-square mr-2 text-amber-400"></i>New Note</h3>
+                <button onclick="closeNoteModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <form onsubmit="saveNote(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Stock</label>
+                    <select id="note-ticker" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-amber-500 text-slate-200"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Title</label>
+                    <input type="text" id="note-title" maxlength="100" placeholder="e.g. Cloud growth story" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-amber-500 text-slate-200">
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Your thesis / notes</label>
+                    <textarea id="note-thesis" rows="5" maxlength="2000" placeholder="Why are you watching this stock? What would make you buy or sell?" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-amber-500 text-slate-200"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Tags <span class="text-slate-500">· optional, comma separated</span></label>
+                    <input type="text" id="note-tags" placeholder="e.g. long-term, dividend, ai" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-amber-500 text-slate-200">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1">Sentiment <span class="text-slate-500">· optional</span></label>
+                        <select id="note-sentiment" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-amber-500 text-slate-200">
+                            <option value="">None</option>
+                            <option value="bullish">Bullish</option>
+                            <option value="neutral">Neutral</option>
+                            <option value="bearish">Bearish</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1">Target price ($) <span class="text-slate-500">· optional</span></label>
+                        <input type="number" id="note-target-price" step="0.01" min="0.01" placeholder="e.g. 500" class="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-xl text-sm focus:outline-none focus:border-amber-500 text-slate-200">
+                    </div>
+                </div>
+                <div id="note-error" class="hidden items-start gap-2 bg-rose-500/10 border border-rose-500/40 text-rose-300 rounded-xl px-4 py-3 text-sm">
+                    <i class="fa-solid fa-circle-exclamation mt-0.5"></i>
+                    <span id="note-error-msg"></span>
+                </div>
+                <div class="flex space-x-3 pt-2">
+                    <button type="button" onclick="closeNoteModal()" class="flex-1 bg-slate-700 hover:bg-slate-600 py-2.5 rounded-xl text-sm font-medium transition-all">Cancel</button>
+                    <button type="submit" class="flex-1 bg-amber-600 hover:bg-amber-500 text-white py-2.5 rounded-xl text-sm font-medium transition-all">Save Note</button>
                 </div>
             </form>
         </div>
@@ -452,7 +548,7 @@
                     change: "Live DB"
                 }));
 
-                renderStocks(mockStocks);
+                filterStocks();   // re-render with the current search + sector filter
                 renderWatchlist();
                 renderPortfolio();
                 populateTradeDropdown();
@@ -488,21 +584,23 @@
                 return a.ticker.localeCompare(b.ticker);
             });
 
-            renderStocks(mockStocks);
+            filterStocks();   // re-render with the current search + sector filter
             renderPortfolio();
             renderWatchlist();
             populateTradeDropdown();
         }
 
         function switchTab(tabId) {
-            if (tabId === 'portfolio' && !state.currentUser) {
+            if ((tabId === 'portfolio' || tabId === 'journal') && !state.currentUser) {
                 switchTab('auth');
-                showToast('Please sign in to view portfolio & trades', 'warning');
+                showToast(tabId === 'journal' ? 'Please sign in to use your journal' : 'Please sign in to view portfolio & trades', 'warning');
                 return;
             }
+            state.currentTab = tabId;
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.getElementById(`tab-${tabId}`).classList.remove('hidden');
             if (tabId === 'discover') loadSectorStats();
+            if (tabId === 'journal') loadNotes();
 
             document.querySelectorAll('.nav-btn').forEach(btn => {
                 btn.classList.remove('text-indigo-400', 'bg-indigo-500/10');
@@ -621,7 +719,7 @@
                     `<option value="${w.watchlist_id}" ${w.watchlist_id === state.activeWatchlistId ? 'selected' : ''}>${w.name} (${w.tickers.length})</option>`).join('')
                 : `<option value="">${state.currentUser ? 'No watchlists yet - click New' : 'Sign in to use watchlists'}</option>`;
 
-            renderStocks(mockStocks);
+            filterStocks();   // re-render with the current search + sector filter
             renderWatchlist();
             updateWatchlistBadge();
         }
@@ -1110,13 +1208,21 @@
             if (!state.currentUser) {
                 state.transactions = [];
                 state.holdings = [];
+                state.portfolioTotals = null;
+                state.sectorBreakdown = [];
                 renderPortfolio();
                 return;
             }
             try {
-                const [txRes, hRes] = await Promise.all([fetch('/api/transactions'), fetch('/api/holdings')]);
+                const [txRes, portfolioRes, sectorRes] = await Promise.all([
+                    fetch('/api/transactions'), fetch('/api/portfolio'), fetch('/api/portfolio/sectors')
+                ]);
                 state.transactions = txRes.ok ? await txRes.json() : [];
-                state.holdings = hRes.ok ? await hRes.json() : [];
+                // Server combines PostgreSQL holdings with MongoDB latest prices
+                const portfolioData = portfolioRes.ok ? await portfolioRes.json() : { positions: [], totals: null };
+                state.holdings = portfolioData.positions;
+                state.portfolioTotals = portfolioData.totals;
+                state.sectorBreakdown = sectorRes.ok ? await sectorRes.json() : [];
             } catch (e) {
                 console.error('Error loading portfolio:', e);
                 showToast('Failed to load your trades', 'warning');
@@ -1234,9 +1340,36 @@
             }
         }
 
+        function renderSectorBreakdown() {
+            const sectorBody = document.getElementById('sector-breakdown-body');
+            const sectorRows = state.sectorBreakdown || [];
+            if (!state.currentUser) {
+                sectorBody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-500">Sign in to see your sector breakdown.</td></tr>`;
+                return;
+            }
+            if (sectorRows.length === 0) {
+                sectorBody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-500">Buy a stock to see how your portfolio is spread across sectors.</td></tr>`;
+                return;
+            }
+            const formatDollars = value => `$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            sectorBody.innerHTML = sectorRows.map(sector => `
+                <tr class="hover:bg-slate-700/30 transition-all">
+                    <td class="p-4 font-semibold text-slate-200">${sector.sector}</td>
+                    <td class="p-4 text-slate-300">${sector.stock_count} <span class="text-xs text-slate-500">(${sector.tickers})</span></td>
+                    <td class="p-4 font-semibold text-white">${formatDollars(sector.market_value)}</td>
+                    <td class="p-4">${formatDollars(sector.cost_basis)}</td>
+                    <td class="p-4 font-semibold ${sector.unrealized_pl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${sector.unrealized_pl >= 0 ? '+' : '-'}${formatDollars(Math.abs(sector.unrealized_pl))}</td>
+                    <td class="p-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-24 h-1.5 bg-slate-700 rounded-full"><div class="h-1.5 bg-indigo-500 rounded-full" style="width:${sector.weight_pct}%"></div></div>
+                            <span class="text-xs text-slate-300">${sector.weight_pct}%</span>
+                        </div>
+                    </td>
+                </tr>`).join('');
+        }
+
         function renderPortfolio() {
-            let totalPortfolioValue = 0;
-            let totalProfitLoss = 0;
+            renderSectorBreakdown();
 
             const holdingsBody = document.getElementById('holdings-table-body');
             holdingsBody.innerHTML = '';
@@ -1247,14 +1380,10 @@
                 holdingsBody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-500">No active stock holdings found. Submit a BUY trade to get started.</td></tr>`;
             } else {
                 state.holdings.forEach(h => {
-                    const stock = mockStocks.find(s => s.ticker === h.ticker);
-                    const currentPrice = stock ? stock.price : 0;
-                    const costBasis = h.net_shares * h.avg_cost;
-                    const marketVal = h.net_shares * currentPrice;
-                    const unrealizedPL = marketVal - costBasis;
-
-                    totalPortfolioValue += marketVal;
-                    totalProfitLoss += unrealizedPL;
+                    // value and P/L come from /api/portfolio (PostgreSQL + MongoDB, computed on the server)
+                    const currentPrice = h.current_price || 0;
+                    const marketVal = h.market_value || 0;
+                    const unrealizedPL = h.unrealized_pl || 0;
 
                     const row = document.createElement('tr');
                     row.className = "hover:bg-slate-700/30 transition-all";
@@ -1279,9 +1408,14 @@
                 });
             }
 
-            document.getElementById('port-total-value').textContent = `$${totalPortfolioValue.toFixed(2)}`;
+            const totals = state.portfolioTotals || { market_value: 0, unrealized_pl: 0, realized_pl: 0, total_pl: 0 };
+            const signedDollars = value => `${value >= 0 ? '+' : '-'}$${Math.abs(value).toFixed(2)}`;
+            const totalProfitLoss = totals.total_pl;
+            document.getElementById('port-total-value').textContent = `$${totals.market_value.toFixed(2)}`;
+            document.getElementById('port-pl-breakdown').textContent =
+                `Unrealised ${signedDollars(totals.unrealized_pl)} · Realised ${signedDollars(totals.realized_pl)}`;
             const plEl = document.getElementById('port-total-pl');
-            plEl.textContent = `${totalProfitLoss >= 0 ? '+' : '-'}$${Math.abs(totalProfitLoss).toFixed(2)}`;
+            plEl.textContent = signedDollars(totalProfitLoss);
             plEl.className = `text-3xl font-extrabold mt-2 ${totalProfitLoss >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
             const txBody = document.getElementById('transactions-table-body');
@@ -1305,7 +1439,7 @@
             });
 
             // Re-render stocks and watchlists to update button states
-            renderStocks(mockStocks);
+            filterStocks();   // re-render with the current search + sector filter
             renderWatchlist();
         }
 
@@ -1340,6 +1474,8 @@
             document.getElementById('nav-auth').setAttribute('onclick', 'handleSignOut()');
             document.getElementById('nav-portfolio').classList.remove('hidden');
             document.getElementById('m-nav-portfolio').classList.remove('hidden');
+            document.getElementById('nav-journal').classList.remove('hidden');
+            document.getElementById('m-nav-journal').classList.remove('hidden');
             loadPortfolio();
             loadWatchlists();
         }
@@ -1351,7 +1487,10 @@
             document.getElementById('nav-auth').setAttribute('onclick', "switchTab('auth')");
             document.getElementById('nav-portfolio').classList.add('hidden');
             document.getElementById('m-nav-portfolio').classList.add('hidden');
-            if (state.currentTab === 'portfolio') {
+            document.getElementById('nav-journal').classList.add('hidden');
+            document.getElementById('m-nav-journal').classList.add('hidden');
+            notesState.notes = []; notesState.tagCounts = []; notesState.activeTag = '';
+            if (state.currentTab === 'portfolio' || state.currentTab === 'journal') {
                 switchTab('search');
             }
             loadPortfolio();
@@ -1501,6 +1640,163 @@
             } catch (err) {
                 console.error('Sector stats failed:', err);
             }
+        }
+
+        // ---------- JOURNAL: stock notes (MongoDB CRUD) ----------
+        var notesState = {   // var (not let) so sign-out code above can use it safely
+            notes: [], tagCounts: [], activeTag: '', editingNoteId: null, pendingDeleteId: null };
+
+        function escapeHtml(text) {   // notes are user-written text, so never insert them as raw HTML
+            const div = document.createElement('div');
+            div.textContent = text == null ? '' : String(text);
+            return div.innerHTML;
+        }
+
+        async function loadNotes() {
+            if (!state.currentUser) { notesState.notes = []; notesState.tagCounts = []; renderNotes(); return; }
+            try {
+                const tagQuery = notesState.activeTag ? `?tag=${encodeURIComponent(notesState.activeTag)}` : '';
+                const [notesRes, tagsRes] = await Promise.all([fetch(`/api/notes${tagQuery}`), fetch('/api/notes/tags')]);
+                notesState.notes = notesRes.ok ? await notesRes.json() : [];
+                notesState.tagCounts = tagsRes.ok ? await tagsRes.json() : [];
+            } catch (error) {
+                console.error('Error loading notes:', error);
+                showToast('Failed to load your notes', 'warning');
+            }
+            renderNotes();
+        }
+
+        function selectNoteTag(tag) {
+            notesState.activeTag = notesState.activeTag === tag ? '' : tag;
+            loadNotes();
+        }
+
+        function renderNotes() {
+            const chipsBox = document.getElementById('notes-tag-chips');
+            const chip = (label, tag, active) => `<button onclick="selectNoteTag('${escapeHtml(tag)}')" class="px-3 py-1 rounded-full text-xs border transition-all ${active ? 'bg-amber-500/20 border-amber-500/60 text-amber-300' : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200'}">${label}</button>`;
+            chipsBox.innerHTML = notesState.tagCounts.length
+                ? chip('All', '', !notesState.activeTag) + notesState.tagCounts.map(t => chip(`#${escapeHtml(t.tag)} <span class="opacity-60">${t.count}</span>`, t.tag, notesState.activeTag === t.tag)).join('')
+                : '';
+
+            const listBox = document.getElementById('notes-list');
+            const tickerFilter = (document.getElementById('notes-ticker-filter').value || '').trim().toUpperCase();
+            const visibleNotes = notesState.notes.filter(note => !tickerFilter || note.ticker.includes(tickerFilter));
+            if (!state.currentUser) {
+                listBox.innerHTML = `<p class="text-slate-500 text-sm col-span-full text-center py-10">Sign in to keep an investment journal.</p>`;
+                return;
+            }
+            if (visibleNotes.length === 0) {
+                listBox.innerHTML = `<p class="text-slate-500 text-sm col-span-full text-center py-10">${notesState.notes.length ? 'No notes match this filter.' : 'No notes yet. Click "New Note" to write your first one.'}</p>`;
+                return;
+            }
+            const sentimentStyle = { bullish: 'bg-emerald-500/10 text-emerald-400', neutral: 'bg-slate-600/30 text-slate-300', bearish: 'bg-rose-500/10 text-rose-400' };
+            const percentChange = (from, to) => `${to >= from ? '+' : ''}${((to - from) / from * 100).toFixed(1)}%`;
+            listBox.innerHTML = visibleNotes.map(note => {
+                const priceLine = (note.price_at_note && note.latest_close)
+                    ? `<span>Price when written <strong class="text-slate-200">$${note.price_at_note.toFixed(2)}</strong> → now <strong class="text-slate-200">$${note.latest_close.toFixed(2)}</strong> <span class="${note.latest_close >= note.price_at_note ? 'text-emerald-400' : 'text-rose-400'}">(${percentChange(note.price_at_note, note.latest_close)})</span></span>`
+                    : `<span>No price data for this stock</span>`;
+                const targetLine = note.target_price
+                    ? `<span>Target <strong class="text-amber-300">$${note.target_price.toFixed(2)}</strong>${note.latest_close ? ` <span class="text-slate-400">(${percentChange(note.latest_close, note.target_price)} from now)</span>` : ''}</span>`
+                    : '';
+                const editedLine = note.edit_history && note.edit_history.length ? ` · edited ${note.edit_history.length}×` : '';
+                return `
+                <div class="bg-slate-800 p-5 rounded-2xl border border-slate-700 shadow-lg flex flex-col gap-3">
+                    <div class="flex justify-between items-start gap-3">
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-lg font-extrabold text-indigo-400">${escapeHtml(note.ticker)}</span>
+                                <span class="text-xs text-slate-400 truncate">${escapeHtml(note.company_name || '')}</span>
+                                ${note.sentiment ? `<span class="text-xs px-2 py-0.5 rounded-lg ${sentimentStyle[note.sentiment]}">${escapeHtml(note.sentiment)}</span>` : ''}
+                            </div>
+                            <h3 class="font-bold text-white mt-1">${escapeHtml(note.title)}</h3>
+                        </div>
+                        <div class="flex gap-1 shrink-0">
+                            <button onclick="openNoteModal('${note.note_id}')" class="px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-xs" title="Edit"><i class="fa-solid fa-pen"></i> Edit</button>
+                            <button onclick="requestDeleteNote('${note.note_id}', this)" class="px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-lg text-xs" title="Delete"><i class="fa-solid fa-trash-can"></i> Delete</button>
+                        </div>
+                    </div>
+                    <p class="text-sm text-slate-300 whitespace-pre-line">${escapeHtml(note.thesis)}</p>
+                    ${note.tags ? `<div class="flex flex-wrap gap-1.5">${note.tags.map(tag => `<span class="text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300">#${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
+                    <div class="text-xs text-slate-500 flex flex-col gap-1 border-t border-slate-700 pt-3">
+                        ${priceLine}${targetLine}
+                        <span>Updated ${new Date(note.updated_at).toLocaleString()}${editedLine}</span>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function showNoteError(message) {
+            document.getElementById('note-error-msg').textContent = message;
+            const errorBox = document.getElementById('note-error');
+            errorBox.classList.remove('hidden'); errorBox.classList.add('flex');
+        }
+
+        function hideNoteError() {
+            const errorBox = document.getElementById('note-error');
+            errorBox.classList.add('hidden'); errorBox.classList.remove('flex');
+        }
+
+        function openNoteModal(noteId = null) {
+            if (!state.currentUser) { switchTab('auth'); showToast('Please sign in to write notes', 'warning'); return; }
+            const note = noteId ? notesState.notes.find(n => n.note_id === noteId) : null;
+            notesState.editingNoteId = note ? note.note_id : null;
+            const tickerSelect = document.getElementById('note-ticker');
+            tickerSelect.innerHTML = mockStocks.map(stock => `<option value="${stock.ticker}">${stock.ticker} - ${escapeHtml(stock.name)}</option>`).join('');
+            tickerSelect.value = note ? note.ticker : (mockStocks[0] ? mockStocks[0].ticker : '');
+            tickerSelect.disabled = !!note;   // a note stays attached to its stock
+            document.getElementById('note-title').value = note ? note.title : '';
+            document.getElementById('note-thesis').value = note ? note.thesis : '';
+            document.getElementById('note-tags').value = note && note.tags ? note.tags.join(', ') : '';
+            document.getElementById('note-sentiment').value = note && note.sentiment ? note.sentiment : '';
+            document.getElementById('note-target-price').value = note && note.target_price ? note.target_price : '';
+            document.getElementById('note-modal-title').innerHTML = `<i class="fa-solid fa-pen-to-square mr-2 text-amber-400"></i>${note ? 'Edit Note' : 'New Note'}`;
+            hideNoteError();
+            const modal = document.getElementById('note-modal');
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+        }
+
+        function closeNoteModal() {
+            const modal = document.getElementById('note-modal');
+            modal.classList.add('hidden'); modal.classList.remove('flex');
+            notesState.editingNoteId = null;
+        }
+
+        async function saveNote(event) {
+            event.preventDefault();
+            hideNoteError();
+            const editingId = notesState.editingNoteId;
+            const notePayload = {
+                title: document.getElementById('note-title').value,
+                thesis: document.getElementById('note-thesis').value,
+                tags: document.getElementById('note-tags').value,
+                sentiment: document.getElementById('note-sentiment').value,
+                target_price: document.getElementById('note-target-price').value,
+            };
+            if (!editingId) notePayload.ticker = document.getElementById('note-ticker').value;
+            const res = await fetch(editingId ? `/api/notes/${editingId}` : '/api/notes', {
+                method: editingId ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(notePayload),
+            });
+            const data = await res.json();
+            if (!res.ok) { showNoteError(data.error || 'Could not save the note'); return; }
+            closeNoteModal();
+            await loadNotes();
+            showToast(editingId ? 'Note updated' : `Note saved for ${data.ticker}`, 'success');
+        }
+
+        async function requestDeleteNote(noteId, button) {
+            if (notesState.pendingDeleteId !== noteId) {   // first click asks, second click deletes
+                notesState.pendingDeleteId = noteId;
+                button.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Confirm?';
+                setTimeout(() => { if (notesState.pendingDeleteId === noteId) { notesState.pendingDeleteId = null; renderNotes(); } }, 3000);
+                return;
+            }
+            notesState.pendingDeleteId = null;
+            const res = await fetch(`/api/notes/${noteId}`, { method: 'DELETE' });
+            if (!res.ok) { showToast('Could not delete the note', 'warning'); return; }
+            await loadNotes();
+            showToast('Note deleted', 'info');
         }
 
         function showToast(message, type = 'success') {

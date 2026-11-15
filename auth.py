@@ -237,6 +237,12 @@ def delete_account():
         return redirect(url_for("auth.account"))
     finally:
         conn.close()
+    # Cross-database clean-up: this user's journal notes live in MongoDB, not PostgreSQL
+    try:
+        from notes import notes_collection
+        notes_collection().delete_many({"user_id": session["user_id"]})
+    except Exception as error:
+        print(f"Could not delete MongoDB notes for deleted user: {error}")
     session.clear()
     flash("Your account has been deleted.", "success")
     return redirect(url_for("auth.register"))

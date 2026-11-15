@@ -17,8 +17,19 @@ import psycopg2
 from psycopg2 import errors
 from psycopg2.extras import RealDictCursor
 from flask import Blueprint, jsonify, request, session
+from pymongo import MongoClient
 
 tx_bp = Blueprint("transactions", __name__)
+
+
+_mongo_client = None   # one MongoDB client for the whole app (reused by every request)
+
+
+def get_price_collection():
+    global _mongo_client
+    if _mongo_client is None:
+        _mongo_client = MongoClient(os.getenv("MONGO_URI"))
+    return _mongo_client["stock_watchlist_db"]["price_history_collection"]
 
 
 class TradeError(Exception):
@@ -259,7 +270,7 @@ def delete_transaction(tx_id):
 
 
 # ---------------------------------------------------------------------------
-# Holdings: net shares and average cost per stock (aggregate query)
+# Holdings: net shares and average cost per stock (read from holdings_view)
 # ---------------------------------------------------------------------------
 @tx_bp.route("/api/holdings", methods=["GET"])
 def holdings():
@@ -269,21 +280,149 @@ def holdings():
     conn = get_pg()
     try:
         with conn.cursor() as cur:
+            # holdings_view (sql/holdings_view.sql) does the GROUP BY maths in the database
             cur.execute(
-                """SELECT s.ticker, s.security_name,
-                          SUM(CASE WHEN t.action = 'BUY' THEN t.shares ELSE -t.shares END)
-                              AS net_shares,
-                          ROUND(SUM(CASE WHEN t.action = 'BUY' THEN t.shares * t.price END)
-                                / NULLIF(SUM(CASE WHEN t.action = 'BUY' THEN t.shares END), 0),
-                                2)::float AS avg_cost
-                   FROM transactions t
-                   JOIN securities s ON s.security_id = t.security_id
-                   WHERE t.user_id = %s
-                   GROUP BY s.ticker, s.security_name
-                   HAVING SUM(CASE WHEN t.action = 'BUY' THEN t.shares ELSE -t.shares END) > 0
-                   ORDER BY s.ticker""",
+                """SELECT ticker, security_name, net_shares,
+                          avg_cost::float AS avg_cost
+                   FROM holdings_view
+                   WHERE user_id = %s AND net_shares > 0
+                   ORDER BY ticker""",
                 (user_id,),
             )
             return jsonify(cur.fetchall())
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Portfolio by sector (nested query on holdings_view)
+# ---------------------------------------------------------------------------
+@tx_bp.route("/api/portfolio/sectors", methods=["GET"])
+def portfolio_by_sector():
+    """Value, cost and unrealised P/L of the user's open positions, per sector.
+
+    Three levels of nesting:
+      1. Correlated subquery: latest closing price for each holding
+         (uses the idx_prices_sec_date index to jump to the newest row).
+      2. Derived table (open_position): one row per stock with its market value.
+      3. Outer query: GROUP BY sector, plus a window function for each
+         sector's share of the whole portfolio.
+    """
+    user_id = current_user_id()
+    if not user_id:
+        return need_login()
+    conn = get_pg()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT open_position.sector,
+                          COUNT(*) AS stock_count,
+                          STRING_AGG(open_position.ticker, ', ' ORDER BY open_position.ticker)
+                              AS tickers,
+                          ROUND(SUM(open_position.market_value), 2)::float AS market_value,
+                          ROUND(SUM(open_position.cost_basis), 2)::float AS cost_basis,
+                          ROUND(SUM(open_position.market_value - open_position.cost_basis), 2)::float
+                              AS unrealized_pl,
+                          ROUND(100 * SUM(open_position.market_value)
+                                / NULLIF(SUM(SUM(open_position.market_value)) OVER (), 0), 1)::float
+                              AS weight_pct
+                   FROM (
+                       SELECT COALESCE(h.sector, 'Unknown') AS sector,
+                              h.ticker,
+                              h.cost_basis,
+                              h.net_shares * (
+                                  SELECT p.close
+                                  FROM prices p
+                                  WHERE p.security_id = h.security_id
+                                    AND p.close IS NOT NULL
+                                  ORDER BY p.price_date DESC
+                                  LIMIT 1
+                              ) AS market_value
+                       FROM holdings_view h
+                       WHERE h.user_id = %s AND h.net_shares > 0
+                   ) AS open_position
+                   GROUP BY open_position.sector
+                   ORDER BY market_value DESC""",
+                (user_id,),
+            )
+            return jsonify(cur.fetchall())
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Portfolio engine: PostgreSQL holdings + MongoDB latest prices
+# ---------------------------------------------------------------------------
+@tx_bp.route("/api/portfolio", methods=["GET"])
+def portfolio():
+    """Everything the Portfolio tab needs, computed on the server.
+
+    1. PostgreSQL (holdings_view): net shares, average cost, cost basis and
+       realised P/L for every stock the user has ever traded.
+    2. MongoDB ($last on each nested price array): latest closing price for
+       just those tickers, in one aggregation query.
+    3. Python combines them: market value and unrealised P/L per open position,
+       plus portfolio totals (value, unrealised, realised, total P/L).
+    """
+    user_id = current_user_id()
+    if not user_id:
+        return need_login()
+
+    conn = get_pg()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """SELECT ticker, security_name, sector, net_shares,
+                          avg_cost::float AS avg_cost,
+                          cost_basis::float AS cost_basis,
+                          realized_pl::float AS realized_pl
+                   FROM holdings_view
+                   WHERE user_id = %s
+                   ORDER BY ticker""",
+                (user_id,),
+            )
+            held_rows = cur.fetchall()
+    finally:
+        conn.close()
+
+    traded_tickers = [row["ticker"] for row in held_rows]
+    latest_close_by_ticker = {}
+    if traded_tickers:
+        latest_docs = get_price_collection().aggregate([
+            {"$match": {"ticker": {"$in": traded_tickers}}},
+            {"$project": {"_id": 0, "ticker": 1, "latest": {"$last": "$prices"}}},
+        ])
+        for doc in latest_docs:
+            if doc.get("latest") and doc["latest"].get("close") is not None:
+                latest_close_by_ticker[doc["ticker"]] = doc["latest"]
+
+    open_positions, closed_positions = [], []
+    for row in held_rows:
+        latest = latest_close_by_ticker.get(row["ticker"])
+        if row["net_shares"] > 0:
+            current_price = round(latest["close"], 2) if latest else None
+            market_value = round(row["net_shares"] * current_price, 2) if latest else None
+            open_positions.append({
+                **row,
+                "current_price": current_price,
+                "price_date": latest["date"] if latest else None,
+                "market_value": market_value,
+                "unrealized_pl": round(market_value - row["cost_basis"], 2) if latest else None,
+            })
+        else:
+            closed_positions.append(row)
+
+    total_market_value = round(sum(p["market_value"] or 0 for p in open_positions), 2)
+    total_unrealized_pl = round(sum(p["unrealized_pl"] or 0 for p in open_positions), 2)
+    total_realized_pl = round(sum(row["realized_pl"] or 0 for row in held_rows), 2)
+    return jsonify({
+        "positions": open_positions,          # currently held (net_shares > 0)
+        "closed_positions": closed_positions,  # fully sold, realised P/L only
+        "totals": {
+            "market_value": total_market_value,
+            "cost_basis": round(sum(p["cost_basis"] for p in open_positions), 2),
+            "unrealized_pl": total_unrealized_pl,
+            "realized_pl": total_realized_pl,
+            "total_pl": round(total_unrealized_pl + total_realized_pl, 2),
+        },
+    })

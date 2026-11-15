@@ -6,6 +6,7 @@ load_dotenv()
 from auth import auth_bp, login_required
 from transaction import tx_bp
 from watchlist import wl_bp
+from notes import notes_bp
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from pymongo import MongoClient
@@ -17,6 +18,7 @@ app = Flask(__name__)
 app.register_blueprint(auth_bp)
 app.register_blueprint(tx_bp)
 app.register_blueprint(wl_bp)
+app.register_blueprint(notes_bp)
 CORS(app)
 
 
