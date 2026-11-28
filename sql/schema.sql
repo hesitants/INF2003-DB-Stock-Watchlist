@@ -132,51 +132,33 @@ CREATE TRIGGER trg_prevent_negative_holdings AFTER INSERT OR DELETE OR UPDATE ON
 
 -- ---------- Views ----------
 CREATE VIEW holdings_view AS
-SELECT t.user_id,
+SELECT
+    t.user_id,
     t.security_id,
     s.ticker,
     s.security_name,
     s.sector,
-    sum(
-        CASE
-            WHEN t.action::text = 'BUY'::text THEN t.shares
-            ELSE 0
-        END) AS total_bought,
-    sum(
-        CASE
-            WHEN t.action::text = 'SELL'::text THEN t.shares
-            ELSE 0
-        END) AS total_sold,
-    sum(
-        CASE
-            WHEN t.action::text = 'BUY'::text THEN t.shares
-            ELSE - t.shares
-        END) AS net_shares,
-    round(sum(
-        CASE
-            WHEN t.action::text = 'BUY'::text THEN t.shares::numeric * t.price
-            ELSE NULL::numeric
-        END) / NULLIF(sum(
-        CASE
-            WHEN t.action::text = 'BUY'::text THEN t.shares
-            ELSE NULL::integer
-        END), 0)::numeric, 2) AS avg_cost,
-    round(sum(
-        CASE
-            WHEN t.action::text = 'BUY'::text THEN t.shares
-            ELSE - t.shares
-        END)::numeric * sum(
-        CASE
-            WHEN t.action::text = 'BUY'::text THEN t.shares::numeric * t.price
-            ELSE NULL::numeric
-        END) / NULLIF(sum(
-        CASE
-            WHEN t.action::text = 'BUY'::text THEN t.shares
-            ELSE NULL::integer
-        END), 0)::numeric, 2) AS cost_basis
-   FROM transactions t
-     JOIN securities s ON s.security_id = t.security_id
-  GROUP BY t.user_id, t.security_id, s.ticker, s.security_name, s.sector;
+    SUM(CASE WHEN t.action = 'BUY'  THEN t.shares ELSE 0 END)          AS total_bought,
+    SUM(CASE WHEN t.action = 'SELL' THEN t.shares ELSE 0 END)          AS total_sold,
+    SUM(CASE WHEN t.action = 'BUY'  THEN t.shares ELSE -t.shares END)  AS net_shares,
+    ROUND(
+        SUM(CASE WHEN t.action = 'BUY' THEN t.shares * t.price END)
+        / NULLIF(SUM(CASE WHEN t.action = 'BUY' THEN t.shares END), 0),
+        2)                                                             AS avg_cost,
+    ROUND(
+        SUM(CASE WHEN t.action = 'BUY' THEN t.shares ELSE -t.shares END)
+        * SUM(CASE WHEN t.action = 'BUY' THEN t.shares * t.price END)
+        / NULLIF(SUM(CASE WHEN t.action = 'BUY' THEN t.shares END), 0),
+        2)                                                             AS cost_basis,
+    ROUND(
+        SUM(CASE WHEN t.action = 'SELL' THEN t.shares * t.price ELSE 0 END)
+        - SUM(CASE WHEN t.action = 'SELL' THEN t.shares ELSE 0 END)
+          * SUM(CASE WHEN t.action = 'BUY' THEN t.shares * t.price END)
+          / NULLIF(SUM(CASE WHEN t.action = 'BUY' THEN t.shares END), 0),
+        2)                                                             AS realized_pl
+FROM transactions t
+JOIN securities s ON s.security_id = t.security_id
+GROUP BY t.user_id, t.security_id, s.ticker, s.security_name, s.sector;
 
 CREATE VIEW user_portfolio_holdings AS
 SELECT user_id,
