@@ -228,6 +228,7 @@
                                 <th class="p-4">Shares</th>
                                 <th class="p-4">Execution Price</th>
                                 <th class="p-4">Total Amount</th>
+                                <th class="p-4 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="transactions-table-body" class="divide-y divide-slate-700 text-sm">
@@ -1230,6 +1231,40 @@
             renderPortfolio();
         }
 
+        // Delete a trade: first click arms the button, second click deletes.
+        // The oversell trigger still checks the change, so deleting a BUY that a
+        // later SELL depends on is refused and the trigger's message is shown.
+        function requestDeleteTransaction(transactionId, button) {
+            if (button.dataset.armed) {
+                deleteTransaction(transactionId);
+                return;
+            }
+            button.dataset.armed = '1';
+            button.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Confirm?';
+            setTimeout(() => {
+                if (button.isConnected) {
+                    delete button.dataset.armed;
+                    button.innerHTML = '<i class="fa-solid fa-trash-can"></i> Delete';
+                }
+            }, 3000);
+        }
+
+        async function deleteTransaction(transactionId) {
+            try {
+                const res = await fetch(`/api/transactions/${transactionId}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (!res.ok) {
+                    showToast(data.error || 'Could not delete this trade.', 'warning');
+                    return;
+                }
+                showToast('Trade deleted');
+                await loadPortfolio();
+            } catch (e) {
+                console.error('Error deleting trade:', e);
+                showToast('Could not delete this trade.', 'warning');
+            }
+        }
+
         function showTradeError(message) {
             document.getElementById('trade-error-msg').textContent = message;
             const errorBox = document.getElementById('trade-error');
@@ -1421,7 +1456,7 @@
             const txBody = document.getElementById('transactions-table-body');
             txBody.innerHTML = '';
             if (state.transactions.length === 0) {
-                txBody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-500">No transactions yet.</td></tr>`;
+                txBody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-500">No transactions yet.</td></tr>`;
             }
             state.transactions.forEach(tx => {
                 const totalAmt = tx.shares * tx.price;
@@ -1434,6 +1469,9 @@
                     <td class="p-4">${tx.shares}</td>
                     <td class="p-4">$${tx.price.toFixed(2)}</td>
                     <td class="p-4 font-semibold">$${totalAmt.toFixed(2)}</td>
+                    <td class="p-4 text-right">
+                        <button onclick="requestDeleteTransaction(${tx.transaction_id}, this)" class="px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-lg text-xs" title="Delete trade"><i class="fa-solid fa-trash-can"></i> Delete</button>
+                    </td>
                 `;
                 txBody.appendChild(row);
             });
@@ -1816,7 +1854,7 @@
             toast.classList.remove('translate-y-20', 'opacity-0');
             setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
-            }, 3000);
+            }, type === 'warning' ? 6000 : 3000);   // errors stay longer so they can be read
         }
     </script>
 </body>
